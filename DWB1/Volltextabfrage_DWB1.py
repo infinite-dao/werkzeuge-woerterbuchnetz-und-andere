@@ -15,6 +15,7 @@ import sys
 import os
 import re
 import json
+import hashlib
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -624,14 +625,28 @@ class SuchpufferDWB1:
                     WHERE formid = ? AND textid = ? AND wordid = ?;
                 """, (str(formid), str(textid), str(wordid)))
                 row = cur.fetchone()
+                if not row and textid:
+                    cur.execute("""
+                        SELECT rohtext_html, hit_count FROM kwic_puffer
+                        WHERE (formid = ? OR ? = '0' OR ? = '') AND textid = ?
+                        ORDER BY last_accessed DESC LIMIT 1;
+                    """, (str(formid), str(formid), str(formid), str(textid)))
+                    row = cur.fetchone()
                 if row:
                     rohtext_html, hit_count = row
+                    if ist_vermurkster_kwic_text(rohtext_html):
+                        cur.execute("DELETE FROM kwic_puffer WHERE textid = ?;", (str(textid),))
+                        self.verbindung.commit()
+                        self.session_fehlschlaege += 1
+                        self._inkrementiere_statistik_gesperrt('fehlschlaege_gesamt', 1)
+                        return None
+
                     jetzt_iso = datetime.datetime.now().isoformat()
                     cur.execute("""
                         UPDATE kwic_puffer
                         SET last_accessed = ?, hit_count = hit_count + 1
-                        WHERE formid = ? AND textid = ? AND wordid = ?;
-                    """, (jetzt_iso, str(formid), str(textid), str(wordid)))
+                        WHERE textid = ?;
+                    """, (jetzt_iso, str(textid)))
                     self.verbindung.commit()
                     self.session_treffer += 1
                     self._inkrementiere_statistik_gesperrt('treffer_gesamt', 1)
@@ -644,7 +659,7 @@ class SuchpufferDWB1:
                 return None
 
     def speichere_kwic(self, formid, textid, wordid, kwic_url, rohtext_html):
-        if not self.aktiv:
+        if not self.aktiv or ist_vermurkster_kwic_text(rohtext_html):
             return
         with self._sperre:
             if not self.verbindung:
@@ -671,6 +686,13 @@ class SuchpufferDWB1:
             cur = self.verbindung.cursor()
             grenz_datum = (datetime.datetime.now() - datetime.timedelta(days=self.max_alter_tage)).isoformat()
             cur.execute("DELETE FROM kwic_puffer WHERE last_accessed < ?;", (grenz_datum,))
+
+            # Beschädigte / vermurkst gespeicherte Einträge bereinigen
+            cur.execute("SELECT rowid, rohtext_html FROM kwic_puffer;")
+            alle_zeilen = cur.fetchall()
+            zu_loeschende_rowids = [row[0] for row in alle_zeilen if ist_vermurkster_kwic_text(row[1])]
+            if zu_loeschende_rowids:
+                cur.executemany("DELETE FROM kwic_puffer WHERE rowid = ?;", [(rid,) for rid in zu_loeschende_rowids])
 
             cur.execute("SELECT COUNT(*) FROM kwic_puffer;")
             anzahl = cur.fetchone()[0]
@@ -820,34 +842,37 @@ def hole_datenschnittstelle_json(url, max_versuche=3, timeout=30):
             time.sleep(0.5 * versuch)
 
 
-def lade_kwic_fundstelle(wbnetzkwiclink, textid, suchpuffer=None, max_versuche=3):
-    """Lädt den KWIC-Fundstellentext aus dem Suchpuffer oder der PSS (API) und formatiert ihn mit HTML-TextAusGestaltern."""
-    formid = '0'
-    wordid = '1'
-    m = re.search(r'/kwic/([^/]+)/textid/([^/]+)/wordid/([^/]+)', wbnetzkwiclink)
-    if m:
-        formid, textid, wordid = m.group(1), m.group(2), m.group(3)
-    else:
-        m_open = re.search(r'/kwic/([^/]+)', wbnetzkwiclink)
-        if m_open:
-            textid = m_open.group(1)
+def ist_vermurkster_kwic_text(text):
+    """Prüft, ob ein KWIC-Text beschädigt ist (z. B. fehlende Leerzeichen, zusammengeschobene Wörter)."""
+    if not text or not isinstance(text, str):
+        return True
+    if text.startswith("[Fehler") or text.startswith("[Keine"):
+        return False
+    # Bereinige HTML-Tags
+    plain = re.sub(r'<[^>]+>', '', text)
+    plain = plain.replace('»', '').replace('«', '').replace('…', '').strip()
+    if not plain:
+        return True
 
-    if suchpuffer and suchpuffer.aktiv:
-        gepuffert = suchpuffer.hole_kwic(formid, textid, wordid)
-        if gepuffert:
-            return gepuffert, True
+    # 1. Prüfe auf fehlende Leerzeichen nach Satzzeichen (z. B. '.einarmes', ',diebchen', '311.schmeichelnd')
+    fused = re.findall(r'[a-zA-ZäöüÄÖÜß0-9][.,;:!?][a-zA-ZäöüÄÖÜß]{2,}', plain)
+    echte_fused = [f for f in fused if not re.match(r'^(?:[a-z]\.[a-z]{1,3}|[0-9]+\.[0-9]+)$', f, re.IGNORECASE)]
+    if echte_fused:
+        return True
 
-    try:
-        data = hole_datenschnittstelle_json(wbnetzkwiclink, max_versuche=max_versuche, timeout=20)
-    except Exception as e:
-        return f"[Fehler beim Laden der Fundstelle: {e}]", False
+    # 2. Prüfe Verhältnis von Buchstaben zu Leerzeichen bei längeren Texten
+    letters = len(re.findall(r'[a-zA-ZäöüÄÖÜß0-9]', plain))
+    spaces = len(re.findall(r'\s', plain))
+    if letters > 35 and (spaces == 0 or letters / max(1, spaces) > 14):
+        return True
 
-    token_liste = []
-    if isinstance(data, list):
-        token_liste = data
-    elif isinstance(data, dict):
-        token_liste = data.get('result_set', [])
+    return False
 
+
+def formatiere_kwic_token_liste(token_liste, target_textid):
+    """Formatiert eine Liste reicher KWIC-Token mit allen typographischen Auszeichnungen."""
+    if not token_liste:
+        return ""
     ergebnis_teile = []
     hervorgehoben = False
     for eintrag in token_liste:
@@ -858,8 +883,8 @@ def lade_kwic_fundstelle(wbnetzkwiclink, textid, suchpuffer=None, max_versuche=3
         charposition = eintrag.get('charposition', '')
         elementtype = str(eintrag.get('elementtype', ''))
 
-        if w_textid == str(textid):
-            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{textid}">{word}</b>'
+        if w_textid == str(target_textid):
+            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
             hervorgehoben = True
         elif typeset == 'italics':
             if charposition == 'super':
@@ -881,30 +906,178 @@ def lade_kwic_fundstelle(wbnetzkwiclink, textid, suchpuffer=None, max_versuche=3
 
         ergebnis_teile.append(wort_formatiert)
 
-    # Fallback falls über /dictionaries/.../wordid/1 die textid nicht zentriert war
-    if not hervorgehoben and isinstance(data, list) and textid:
-        url_openapi = f"https://api.woerterbuchnetz.de/open-api/dictionaries/DWB/kwic/{textid}"
-        try:
-            data_open = hole_datenschnittstelle_json(url_openapi, max_versuche=2, timeout=15)
-            if isinstance(data_open, dict) and data_open.get('result_set'):
-                ergebnis_teile = []
-                for eintrag in data_open.get('result_set', []):
-                    w_textid = str(eintrag.get('textid', ''))
-                    raw_word = eintrag.get('word', '')
-                    word = html_sonderzeichen_als_einzelzeichen(raw_word)
-                    if w_textid == str(textid):
-                        ergebnis_teile.append(f'<b class="gefunden-hervorheben" id="textid-{textid}">{word}</b>')
-                    else:
-                        ergebnis_teile.append(word)
-        except Exception:
-            pass
+    if not hervorgehoben:
+        return ""
 
     rohtext = "".join(ergebnis_teile)
     rohtext = rohtext.replace("</i><i>", "")
     rohtext = re.sub(r'»([ ;.:]+)', r'»…\1', f"»{rohtext}«")
     rohtext = rohtext.replace("«", "…«")
+    return rohtext
+
+
+def formatiere_open_api_kwic_daten(data_open, target_textid):
+    """Formatiert KWIC-Daten aus der Open-API mit korrekten Leerzeichen und Hervorhebung."""
+    if not isinstance(data_open, dict):
+        return ""
+
+    result_set = data_open.get('result_set', [])
+    kwic_text = data_open.get('kwic_text', '')
+
+    target_word = ""
+    for item in result_set:
+        if str(item.get('textid', '')) == str(target_textid):
+            target_word = html_sonderzeichen_als_einzelzeichen(item.get('word', ''))
+            break
+
+    if kwic_text:
+        kwic_text_clean = html_sonderzeichen_als_einzelzeichen(kwic_text)
+        if target_word:
+            escaped_word = re.escape(target_word)
+            pattern = re.compile(rf'(?<!\w)({escaped_word})(?!\w)', re.IGNORECASE)
+            kwic_formatted = pattern.sub(rf'<b class="gefunden-hervorheben" id="textid-{target_textid}">\1</b>', kwic_text_clean, count=1)
+            if '<b class="gefunden-hervorheben"' not in kwic_formatted:
+                kwic_formatted = kwic_text_clean.replace(target_word, f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{target_word}</b>', 1)
+        else:
+            kwic_formatted = kwic_text_clean
+
+        # Leerzeichen vor Satzzeichen korrigieren (" . " -> ". ")
+        kwic_formatted = re.sub(r'\s+([,.:;!?])', r'\1', kwic_formatted)
+        kwic_formatted = re.sub(r'\s{2,}', ' ', kwic_formatted).strip()
+        rohtext = f"»… {kwic_formatted} …«"
+        rohtext = re.sub(r'»…\s*[.…]+', '»… ', rohtext)
+        rohtext = re.sub(r'[.…]+\s*…«', ' …«', rohtext)
+        return rohtext
+
+    if result_set:
+        teile = []
+        for item in result_set:
+            w_textid = str(item.get('textid', ''))
+            raw_word = item.get('word', '')
+            word = html_sonderzeichen_als_einzelzeichen(raw_word)
+            if not word:
+                continue
+            if w_textid == str(target_textid):
+                teile.append(f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>')
+            else:
+                teile.append(word)
+
+        text_zusammengesetzt = ""
+        for t in teile:
+            reines_wort = re.sub(r'<[^>]+>', '', t).strip()
+            if not text_zusammengesetzt:
+                text_zusammengesetzt = t
+            elif reines_wort in (',', '.', ';', ':', '!', '?', ')', ']', '»', '…'):
+                text_zusammengesetzt += t
+            elif text_zusammengesetzt.endswith(('(', '[', '«', '…')):
+                text_zusammengesetzt += t
+            else:
+                text_zusammengesetzt += " " + t
+
+        rohtext = f"»… {text_zusammengesetzt.strip()} …«"
+        return rohtext
+
+    return ""
+
+
+def lade_kwic_fundstelle(wbnetzkwiclink, textid, suchpuffer=None, max_versuche=3):
+    """Lädt den KWIC-Fundstellentext aus dem Suchpuffer oder der PSS (API) und formatiert ihn mit HTML-TextAusGestaltern."""
+    formid = '0'
+    wordid = '1'
+    m = re.search(r'/kwic/([^/]+)/textid/([^/]+)/wordid/([^/]+)', wbnetzkwiclink)
+    if m:
+        formid, textid, wordid = m.group(1), m.group(2), m.group(3)
+    else:
+        m_open = re.search(r'/kwic/([^/]+)', wbnetzkwiclink)
+        if m_open:
+            textid = m_open.group(1)
 
     if suchpuffer and suchpuffer.aktiv:
+        gepuffert = suchpuffer.hole_kwic(formid, textid, wordid)
+        if gepuffert:
+            return gepuffert, True
+
+    rohtext = ""
+    erfolgreich_formatiert = False
+
+    # 1. Versuch: Reiche KWIC-Token mit vollständiger Formatierung (Kapitälchen, Kursivierung, Hochstellung)
+    if formid and formid != '0' and str(textid).isdigit():
+        target_tid_int = int(textid)
+        current_wid = 1
+        try:
+            current_wid = int(wordid)
+        except (ValueError, TypeError):
+            current_wid = 1
+
+        besuchte_wids = set()
+        for _ in range(4):
+            if current_wid in besuchte_wids:
+                break
+            besuchte_wids.add(current_wid)
+            url_rich = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{formid}/textid/{textid}/wordid/{current_wid}"
+            try:
+                data_rich = hole_datenschnittstelle_json(url_rich, max_versuche=max_versuche, timeout=15)
+                if isinstance(data_rich, list) and data_rich:
+                    formatiert = formatiere_kwic_token_liste(data_rich, textid)
+                    if formatiert and not ist_vermurkster_kwic_text(formatiert):
+                        rohtext = formatiert
+                        erfolgreich_formatiert = True
+                        break
+
+                    tids = [int(x.get('textid')) for x in data_rich if isinstance(x, dict) and x.get('textid') and str(x.get('textid')).isdigit()]
+                    if tids:
+                        min_tid = min(tids)
+                        max_tid = max(tids)
+                        if target_tid_int > max_tid:
+                            current_wid += max(25, target_tid_int - max_tid)
+                        elif target_tid_int < min_tid:
+                            current_wid = max(1, current_wid - max(25, min_tid - target_tid_int))
+                        else:
+                            break
+                    else:
+                        break
+            except Exception:
+                break
+
+    # 2. Versuch: Falls noch nicht formatiert (oder formid unbekannt), Open-API abfragen
+    if not erfolgreich_formatiert and textid:
+        url_openapi = f"https://api.woerterbuchnetz.de/open-api/dictionaries/DWB/kwic/{textid}"
+        try:
+            data_open = hole_datenschnittstelle_json(url_openapi, max_versuche=max_versuche, timeout=15)
+            if isinstance(data_open, dict):
+                # Wenn formid unbekannt war, ermitteln und reiche Schnittstelle nachziehen
+                if (not formid or formid == '0') and data_open.get('result_set'):
+                    gefundene_formid = data_open['result_set'][0].get('wbnetzid')
+                    if gefundene_formid and str(textid).isdigit():
+                        formid = gefundene_formid
+                        for wid_probe in [1, 30, 60, 90]:
+                            url_rich = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{formid}/textid/{textid}/wordid/{wid_probe}"
+                            try:
+                                d_rich = hole_datenschnittstelle_json(url_rich, max_versuche=1, timeout=10)
+                                if isinstance(d_rich, list) and d_rich:
+                                    formatiert = formatiere_kwic_token_liste(d_rich, textid)
+                                    if formatiert and not ist_vermurkster_kwic_text(formatiert):
+                                        rohtext = formatiert
+                                        erfolgreich_formatiert = True
+                                        break
+                            except Exception:
+                                pass
+                            if erfolgreich_formatiert:
+                                break
+
+                if not erfolgreich_formatiert:
+                    formatiert_open = formatiere_open_api_kwic_daten(data_open, textid)
+                    if formatiert_open and not ist_vermurkster_kwic_text(formatiert_open):
+                        rohtext = formatiert_open
+                        erfolgreich_formatiert = True
+        except Exception as e:
+            if not rohtext:
+                rohtext = f"[Fehler beim Laden der Fundstelle: {e}]"
+
+    if not rohtext:
+        rohtext = "[Keine Fundstelle]"
+
+    if suchpuffer and suchpuffer.aktiv and erfolgreich_formatiert:
         suchpuffer.speichere_kwic(formid, textid, wordid, wbnetzkwiclink, rohtext)
 
     return rohtext, False
@@ -1121,18 +1294,22 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
 
     # Dateivorsilben-Text
     def saeubere_dateiname_begriff(b):
-        t = re.sub(r'[^\w\s]', '…', b)
-        t = re.sub(r'^…{2,}', '', t)
-        t = re.sub(r'…{2,}$', '…', t)
-        return t or "Volltext"
+        t = b.replace('*', '…')
+        t = re.sub(r'[^\w\s…,]', '…', t)
+        t = re.sub(r'…+', '…', t)
+        return t.strip() or "Volltext"
 
     if len(volltext_begriffe) == 1:
         volltext_text = saeubere_dateiname_begriff(volltext_begriffe[0])
     elif len(volltext_begriffe) == 2:
         volltext_text = f"{saeubere_dateiname_begriff(volltext_begriffe[0])}, {saeubere_dateiname_begriff(volltext_begriffe[1])}"
+    elif len(volltext_begriffe) == 3:
+        volltext_text = ", ".join(saeubere_dateiname_begriff(b) for b in volltext_begriffe)
     else:
+        signatur_basis = ",".join(sorted(b.lower().strip() for b in volltext_begriffe))
+        abfrage_hash = hashlib.sha256(signatur_basis.encode('utf-8')).hexdigest()[:6]
         erster_begriff = saeubere_dateiname_begriff(volltext_begriffe[0])
-        volltext_text = f"{erster_begriff} u.a. ({len(volltext_begriffe)} Begriffe)"
+        volltext_text = f"{erster_begriff} u.a. ({len(volltext_begriffe)} Begriffe #{abfrage_hash})"
 
     stichwort_text, stichwort_regex, stichwort_regex_xml = erstelle_stichwort_filter(args.stichwortabfrage)
     stichwort_filter_re = re.compile(stichwort_regex, re.IGNORECASE) if stichwort_regex else None
@@ -1152,9 +1329,9 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
 
     # Dateinamen definieren
     if stichwort_text:
-        stichwort_datei_name = re.sub(r'[^\w\s,]', '…', stichwort_text)
-        stichwort_datei_name = re.sub(r'^…{2,}', '', stichwort_datei_name)
-        stichwort_datei_name = re.sub(r'…+$', '…', stichwort_datei_name)
+        stichwort_datei_name = stichwort_text.replace('*', '…')
+        stichwort_datei_name = re.sub(r'[^\w\s,…]', '…', stichwort_datei_name)
+        stichwort_datei_name = re.sub(r'…+', '…', stichwort_datei_name)
         if ohne_text:
             datei_vorfuegung = f"{volltext_text} und ohne Wörter im Volltext, mit Stichwort „{stichwort_datei_name}“, DWB1 {heute_str}"
         else:
@@ -1665,6 +1842,33 @@ a.local {{ text-decoration:none; }}
             if not pandoc_cmd:
                 print(f"{farben.ORANGE}pandoc nicht gefunden; ODT-Erstellung übersprungen.{farben.RESET}", file=sys.stderr)
             else:
+                if os.path.exists(datei_utf8_odt_gram):
+                    ueberschreiben = True
+                    if sys.stdin.isatty():
+                        try:
+                            prompt = f"{farben.ORANGE}ODT-Datei existiert bereits ({datei_utf8_odt_gram}). Überschreiben? [J/n]: {farben.RESET}"
+                            antwort = input(prompt).strip().lower()
+                            if antwort in ('n', 'nein', 'no'):
+                                ueberschreiben = False
+                        except (KeyboardInterrupt, EOFError):
+                            ueberschreiben = True
+
+                    if not ueberschreiben:
+                        zeitstempel = datetime.datetime.now().strftime('%Y%m%d-%H%M')
+                        basis, ext = os.path.splitext(datei_utf8_odt_gram)
+                        sicherungs_datei = f"{basis}, gesichert {zeitstempel}{ext}"
+                        if os.path.exists(sicherungs_datei):
+                            zaehler = 1
+                            while os.path.exists(f"{basis}, gesichert {zeitstempel}_{zaehler}{ext}"):
+                                zaehler += 1
+                            sicherungs_datei = f"{basis}, gesichert {zeitstempel}_{zaehler}{ext}"
+                        try:
+                            shutil.move(datei_utf8_odt_gram, sicherungs_datei)
+                            if not args.stillschweigend:
+                                print(f"{farben.GRUEN}Vorhandene ODT-Datei gesichert nach:{farben.RESET} {sicherungs_datei}", file=sys.stderr)
+                        except OSError as e:
+                            print(f"{farben.ROT}Fehler beim Sichern der ODT-Datei ({sicherungs_datei}): {e}{farben.RESET}", file=sys.stderr)
+
                 if not args.stillschweigend:
                     print(f"{farben.GRUEN}Weiterverarbeitung: HTML → ODT{farben.RESET} ({datei_utf8_odt_gram})", file=sys.stderr)
 
