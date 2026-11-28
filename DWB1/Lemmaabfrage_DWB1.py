@@ -921,7 +921,7 @@ def erstelle_ohne_filter(ohne_str):
     # Trennung nach Komma oder Semikolon (Leerzeichen innerhalb eines Musters bleiben erhalten)
     begriffe = [b.strip() for b in re.split(r'[,;]+', raw_ohne) if b.strip()]
 
-    ohne_text = ", ".join(begriffe)
+    ohne_text = ", ".join(b.replace('*', '…') for b in begriffe)
 
     muster_teile = []
     muster_teile_xml = []
@@ -1198,7 +1198,7 @@ Verwendbare Wahlmöglichkeiten:
         f"Eigenschaftswörter (Adjektive) und dergleichen, Nennwörter (Substantive), Zeit- oder Tuwörter usw.."
     )
     if ohne_text:
-        zusatzbemerkungen_text += f"\n\nIn der Liste wurden folgende Wortverbindungen bewußt entfernt, allso ohne\n„{ohne_text}“."
+        zusatzbemerkungen_text += f"\n\nIn der Liste wurden folgende Wortverbindungen bewußt entfernt, also ohne\n„{ohne_text}“."
 
     # 1. Textdatei: reine Wörter (ohne Grammatikangaben)
     gesehene_woerter = set()
@@ -1248,7 +1248,7 @@ Verwendbare Wahlmöglichkeiten:
             print(f"{farben.GRUEN}Weiterverarbeitung → JSON{farben.RESET} ({datei_utf8_html_zwischenablage_gram})", file=sys.stderr)
 
         # Einleitungstext für HTML
-        zusatz_html = f"; in der Liste wurden folgende Wortverbindungen bewußt entfernt, d.h. ohne „{args.ohne}“." if args.ohne else "."
+        zusatz_html = f"; in der Liste wurden folgende Wortverbindungen bewußt entfernt, d.h. ohne „{ohne_text}“." if ohne_text else "."
         if lemma_text.startswith('…') and lemma_text.endswith('…'):
             bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <i>{lemma_text}</i> zu tun haben){zusatz_html}"
         elif lemma_text.startswith('…'):

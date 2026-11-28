@@ -463,7 +463,7 @@ def erstelle_ohne_filter(ohne_str):
 
     raw_ohne = ohne_str.strip()
     begriffe = [b.strip() for b in re.split(r'[,;]+', raw_ohne) if b.strip()]
-    ohne_text = ", ".join(begriffe)
+    ohne_text = ", ".join(b.replace('*', '…') for b in begriffe)
 
     muster_teile = []
     muster_teile_xml = []
@@ -500,7 +500,7 @@ def erstelle_stichwort_filter(stichwort_str):
 
     raw = stichwort_str.strip()
     begriffe = [b.strip() for b in re.split(r'[,;]+', raw) if b.strip()]
-    stichwort_text = ", ".join(begriffe)
+    stichwort_text = ", ".join(b.replace('*', '…') for b in begriffe)
 
     muster_teile = []
     muster_teile_xml = []
@@ -1319,9 +1319,9 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
 
     datum_heute_lang = ermittle_altes_monatsdatum()
     if len(volltext_begriffe) == 1:
-        titel_text = f"Volltextsuche „{volltext_begriffe[0]}“ aus Grimm-Wörterbuch"
+        titel_text = f"Volltextsuche „{volltext_begriffe[0].replace('*', '…')}“ aus Grimm-Wörterbuch"
     else:
-        begriffe_titel = ", ".join(f"„{b}“" for b in volltext_begriffe)
+        begriffe_titel = ", ".join(f"„{b.replace('*', '…')}“" for b in volltext_begriffe)
         titel_text = f"Volltextsuche {begriffe_titel} aus Grimm-Wörterbuch"
     untertitel_text = datum_heute_lang
 
@@ -1603,14 +1603,14 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
             einschraenkung_stichwort = f", beschränkt auf Stichwortsuche „{stichwort_text}“"
 
     if len(volltext_begriffe) == 1:
-        volltext_hinweis_text = f"für die Volltextabfrage „{volltext_begriffe[0]}“"
+        volltext_hinweis_text = f"für die Volltextabfrage „{volltext_begriffe[0].replace('*', '…')}“"
         html_abfrage_bezeichnung = "Volltextabfrage nach"
-        html_volltext_suchausdruck = f"<i>{volltext_begriffe[0]}</i>"
+        html_volltext_suchausdruck = f"<i>{volltext_begriffe[0].replace('*', '…')}</i>"
     else:
-        begriffe_aufzaehlung = ", ".join(f"„{b}“" for b in volltext_begriffe)
+        begriffe_aufzaehlung = ", ".join(f"„{b.replace('*', '…')}“" for b in volltext_begriffe)
         volltext_hinweis_text = f"für die Volltextabfragen {begriffe_aufzaehlung}"
         html_abfrage_bezeichnung = "Volltextabfragen nach"
-        html_volltext_suchausdruck = ", ".join(f"<i>{b}</i>" for b in volltext_begriffe)
+        html_volltext_suchausdruck = ", ".join(f"<i>{b.replace('*', '…')}</i>" for b in volltext_begriffe)
 
     if n_gefilterte_treffer == 1:
         funde_satz_text = f"Im Grimm-Wb. fand sich 1 Beitrag oder Beleg {volltext_hinweis_text}{einschraenkung_stichwort}."
