@@ -145,6 +145,8 @@ def sz_ersetzen(w):
         (r'^gesträusz', 'gesträuß'), (r'^Gesträusz', 'Gesträuß'),
         (r'^grösz', 'größ'), (r'^Grösz', 'Größ'),
         (r'^grosz', 'groß'), (r'^Grosz', 'Groß'),
+        (r'^lasz', 'laß'), (r'^Lasz', 'Laß'),
+        (r'^mesz', 'meß'), (r'^Mesz', 'Meß'),
         (r'^misz', 'miß'), (r'^Misz', 'Miß'),
         (r'^räszlicht', 'räßlicht'), (r'^reszlicht', 'reßlicht'),
         (r'^rusz', 'ruß'), (r'^Rusz', 'Ruß'),
@@ -297,17 +299,17 @@ def grammatik_in_hauptgruppen(g, w):
 
 _FUNDREGELN_SPRACHKUNDLICH = [
     # --- Weibliche Nennwörter ---
-    (r'^f[.,;]*$|^f[.,;]* *f[.,;]*$|^fem[.,;]*$|^f[.,;]* +subst[. ]*$|^subst[. ]* +f[.,;]*$|^schw\. f\.',
+    (r'^f[_.,;]*$|^f[_.,;]* *f[_.,;]*$|^fem[.,;]*$|^f[_.,;]* +subst[. ]*$|^subst[. ]* +f[_.,;]*$|^schw\. f\.',
      "{W}, die", "die {W}", "Nennwort, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^f[_.,;]*\?$',
      "{W}, die?", "die? {W}", "Nennwort, ?weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +m[.,;]*$|^f\. f\. m\.|^f\. m\. m\.',
+    (r'^f[_.,;]* +m[_.,;]*$|^f\. f\. m\.|^f\. m\. m\.',
      "{W}, die (o./ u.a.: der)", "die (o./ u.a.: der) {W}", "Nennwort, weiblich vermutlich – o./ u.a. männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +m[.,;]* +n[.,;]*$|^f\. m\. f\. n\.',
+    (r'^f[_.,;]* +m[_.,;]* +n[_.,;]*$|^f\. m\. f\. n\.',
      "{W}, die (o./ u.a.: der, das)", "die (o./ u.a.: der, das) {W}", "Nennwort, weiblich vermutlich – o./ u.a. männlich, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +n[.,;]*$|^f[.,;]* *n[.,;]* *n[.,;]*$',
+    (r'^f[_.,;]* +n[_.,;]*$|^f[_.,;]* *n[_.,;]* *n[_.,;]*$',
      "{W}, die (o./ u.a.: das)", "die (o./ u.a.: das) {W}", "Nennwort, weiblich vermutlich – o./ u.a. sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +n[.,;]* +m[.,;]*$',
+    (r'^f[_.,;]* +n[_.,;]* +m[_.,;]*$',
      "{W}, die (o./ u.a.: das, der)", "die (o./ u.a.: das, der) {W}", "Nennwort, weiblich vermutlich – o./ u.a. sächlich, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^f\..*nomen +actionis',
      "{W}, die", "die {W}", "Nennwort einer Handlung, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
@@ -317,19 +319,19 @@ _FUNDREGELN_SPRACHKUNDLICH = [
      "{W}, die", "die {W}", "Nennwort, weiblich (mit weiteren Angaben)"),
 
     # --- Männliche Nennwörter ---
-    (r'^m[.,;]*$|^m[.,;]* *m[.,;]*$|^masculinum$|^m[.,;]* +subst[. ]*$|^subst[. ]* +m[.,;]*$',
+    (r'^m[_.,;]*$|^m[_.,;]* *m[_.,;]*$|^masculinum$|^m[_.,;]* +subst[. ]*$|^subst[. ]* +m[_.,;]*$',
      "{W}, der", "der {W}", "Nennwort, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^m[_.,;]*\?|^m\.\?\.?',
      "{W}, der?", "der? {W}", "Nennwort, ?männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +f[.,;]*$|^m\. f\. m\.',
+    (r'^m[_.,;]* +f[_.,;]*$|^m\. f\. m\.',
      "{W}, der (o./ u.a.: die)", "der (o./ u.a.: die) {W}", "Nennwort, männlich vermutlich – o./ u.a. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +(?:und|u\.) +f[.,;]*$|^m\. und f\. m\. und f\.|^m\. m\. und f\.',
+    (r'^m[_.,;]* +(?:und|u\.) +f[_.,;]*$|^m\. und f\. m\. und f\.|^m\. m\. und f\.',
      "{W}, der u. die", "der u. die {W}", "Nennwort, Nennwort, männlich u. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +f[.,;]* +n[.,;]*$',
+    (r'^m[_.,;]* +f[_.,;]* +n[_.,;]*$',
      "{W}, der (o./ u.a.: die, das)", "der (o./ u.a.: die, das) {W}", "Nennwort, männlich vermutlich – o./ u.a. weiblich, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +n[.,;]*$|^m\. m\. n\.',
+    (r'^m[_.,;]* +n[_.,;]*$|^m\. m\. n\.',
      "{W}, der (o./ u.a.: das)", "der (o./ u.a.: das) {W}", "Nennwort, männlich vermutlich – o./ u.a. sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +n[.,;]* +f[.,;]*$|^m\. n\. m\.',
+    (r'^m[_.,;]* +n[_.,;]* +f[_.,;]*$|^m\. n\. m\.',
      "{W}, der (o./ u.a. das, die)", "der (o./ u.a. das, die) {W}", "Nennwort, männlich vermutlich – o./ u.a. sächlich, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^m\..*nomen +actionis',
      "{W}, der", "der {W}", "Nennwort einer Handlung, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
@@ -341,17 +343,17 @@ _FUNDREGELN_SPRACHKUNDLICH = [
      "{W}, der", "der {W}", "Nennwort, männlich (mit Zeitwort-/Eigenschaftswortbezug)"),
 
     # --- Sächliche Nennwörter ---
-    (r'^n[.,;]*$|^n[.,;]* +n[.,;]*$|^neutr\.',
+    (r'^n[_.,;]*$|^n[_.,;]* +n[_.,;]*$|^neutr\.',
      "{W}, das", "das {W}", "Nennwort, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^n[_.,;]*\?$',
      "{W}, das?", "das? {W}", "Nennwort, ?sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +m[.,;]*$',
+    (r'^n[_.,;]* +m[_.,;]*$',
      "{W}, das (o./ u.a.: der)", "das (o./ u.a.: der) {W}", "Nennwort, sächlich vermutlich – o./ u.a. männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +f[.,;]*$|^n[.,;]* +f[.,;]* +f[.,;]*$',
+    (r'^n[_.,;]* +f[_.,;]*$|^n[_.,;]* +f[_.,;]* +f[_.,;]*$',
      "{W}, das (o./ u.a.: die)", "das (o./ u.a.: die) {W}", "Nennwort, sächlich vermutlich – o./ u.a. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +m[.,;]* +f[.,;]*$|^n\. n\. m\.',
+    (r'^n[_.,;]* +m[_.,;]* +f[_.,;]*$|^n\. n\. m\.',
      "{W}, das (o./ u.a.: der, die)", "das (o./ u.a.: der, die) {W}", "Nennwort, sächlich vermutlich – o./ u.a. männlich, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +f[.,;]* +m[.,;]*$',
+    (r'^n[_.,;]* +f[_.,;]* +m[_.,;]*$',
      "{W}, das (o./ u.a.: die, der)", "das (o./ u.a.: die, der) {W}", "Nennwort, sächlich vermutlich – o./ u.a. weiblich, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^n\..*nomen +actionis',
      "{W}, das", "das {W}", "Nennwort einer Handlung – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
@@ -370,8 +372,8 @@ _FUNDREGELN_SPRACHKUNDLICH = [
     (r'^adj(?:ectiv|ect)?\b.*m\..*f\.', "{w}", "{w}", "Eigenschaftswort (Beispielen für m. und f.)"),
     (r'^adj(?:ectiv|ect)?[_.,;]*$|^adj(?:ectiv|ect)?[_.,;]* adj(?:ectiv|ect)?[_.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort"),
     (r'^adj(?:ectiv|ect)?[_.,;]*\?[_.,;]*$', "{w}", "{w}", "?Eigenschaftswort, Beiwort"),
-    (r'^adj(?:ectiv|ect)?[_.,;]* f[.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort weiblich)"),
-    (r'^adj(?:ectiv|ect)?[_.,;]* m[.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort männlich)"),
+    (r'^adj(?:ectiv|ect)?[_.,;]* f[_.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort weiblich)"),
+    (r'^adj(?:ectiv|ect)?[_.,;]* m[_.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort männlich)"),
     (r'^adj(?:ectiv|ect)?[_.,;]* +(?:u[nd.]* +)?adv(?:erb)?[_.,;]*$|^adjectiv und adverb', "{w}", "{w}", "Eigenschaftswort, Beiwort und Umstandswort, Zuwort"),
     (r'^adv(?:erbiell)?[_.,;]*$|^adv\.\?', "{w}", "{w}", "Umstandswort, Zuwort"),
     (r'^adv\..*adj\.', "{w}", "{w}", "Umstandswort und Eigenschaftswort"),
@@ -381,9 +383,9 @@ _FUNDREGELN_SPRACHKUNDLICH = [
     (r'^part(?:icz|ic)?[.;]?$', "{w}", "{w}", "Mittelwort"),
     (r'^part(?:icpalesz|icip|iz|ic|icipiales)?[\.\s-]+adj(?:ect)?\b|^adjektivisches part\.', "{w}", "{w}", "mittelwörtliches Eigenschaftswort, Beiwort"),
     (r'^part(?:icpalesz|icip|iz|ic|icipiales)?[.\s-]+adj(?:ektiv)?[.\s]+(?:oder )*adv(?:erb)?|^part\.[ -]+adv\.[ ]+adj|^partizipiales', "{w}", "{w}", "mittelwörtliches Umstandswort oder Eigenschaftswort"),
-    (r'^präf\.|^pr&#x00e4;f\.', "{w}", "{w}", "Vorsilbe, Vorfügsel"),
-    (r'^(?:präp|pr&#x00e4;p|praep)[os]*[_.,;]*$', "{w}", "{w}", "Vorwort, Verhältniswort"),
-    (r'^(?:präp|pr&#x00e4;p|praep)[osz]*[. -]+adv(?:erb)?.*$|^raumadv\. und (?:präp|pr&#x00e4;p|praep)\.', "{w}", "{w}", "vorwörtliches Umstandswort"),
+    (r'^präf\.', "{w}", "{w}", "Vorsilbe, Vorfügsel"),
+    (r'^(?:präp|praep)[os]*[_.,;]*$', "{w}", "{w}", "Vorwort, Verhältniswort"),
+    (r'^(?:präp|praep)[osz]*[. -]+adv(?:erb)?.*$|^raumadv\. und (?:präp|praep)\.', "{w}", "{w}", "vorwörtliches Umstandswort"),
     (r'^(?:präposition|praeposition),\s*conjunction,\s*adv\.', "{w}", "{w}", "Vorwort, Bindewort und Umstandswort"),
     (r'^fragew\.\s*u\.\s*adv\.', "{w}", "{w}", "Fragewort und Umstandswort"),
     (r'^indeklin\.', "{w}", "{w}", "Unbeugsam (nicht abwandelbar / indeklinabel)"),
@@ -450,463 +452,6 @@ def grammatik_dem_wort_anhaengen(g, w, W):
         "geschlechtswort_vorm_wort": w,
         "grammatik_deutung": f"{g_orig} ~ ?"
     }
-
-
-# def grammatik_dem_wort_anhaengen(g, w, W):
-#     """
-#     Erstellt Wort mit Artikel, vorangestelltem Artikel und die semantische Grammatikdeutung.
-#     Rückgabe: {
-#         'wort_mit_geschlechtswort': str,
-#         'geschlechtswort_vorm_wort': str,
-#         'grammatik_deutung': str
-#     }
-#     """
-#     if g is None or g.strip() == "":
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": ""
-#         }
-#
-#     g_orig = g.strip()
-#     g_clean = html_sonderzeichen_als_einzelzeichen(g_orig)
-#
-#     # --- Weibliche Nennwörter ---
-#     if re.search(r'^f[.,;]*$|^f[.,;]* *f[.,;]*$|^fem[.,;]*$|^f[.,;]* +subst[. ]*$|^subst[. ]* +f[.,;]*$|^schw\. f\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die",
-#             "geschlechtswort_vorm_wort": f"die {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f[_.,;]*\?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die?",
-#             "geschlechtswort_vorm_wort": f"die? {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, ?weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f[.,;]* +m[.,;]*$|^f\. f\. m\.|^f\. m\. m\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die (o./ u.a.: der)",
-#             "geschlechtswort_vorm_wort": f"die (o./ u.a.: der) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, weiblich vermutlich – o./ u.a. männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f[.,;]* +m[.,;]* +n[.,;]*$|^f\. m\. f\. n\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die (o./ u.a.: der, das)",
-#             "geschlechtswort_vorm_wort": f"die (o./ u.a.: der, das) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, weiblich vermutlich – o./ u.a. männlich, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f[.,;]* +n[.,;]*$|^f[.,;]* *n[.,;]* *n[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die (o./ u.a.: das)",
-#             "geschlechtswort_vorm_wort": f"die (o./ u.a.: das) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, weiblich vermutlich – o./ u.a. sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f[.,;]* +n[.,;]* +m[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die (o./ u.a.: das, der)",
-#             "geschlechtswort_vorm_wort": f"die (o./ u.a.: das, der) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, weiblich vermutlich – o./ u.a. sächlich, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f\..*nomen +actionis', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die",
-#             "geschlechtswort_vorm_wort": f"die {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort einer Handlung, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^f\..*nomen +agentis', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die",
-#             "geschlechtswort_vorm_wort": f"die {W}",
-#             "grammatik_deutung": f"{g_orig} ~ nennwörtlich Machende, weiblich – hauptwörtlich …, namenswörtlich …"
-#         }
-#     if re.search(r'^f\. (?:adj|m\. f\.|f\. f\.)', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die",
-#             "geschlechtswort_vorm_wort": f"die {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, weiblich (mit weiteren Angaben)"
-#         }
-#
-#     # --- Männliche Nennwörter ---
-#     if re.search(r'^m[.,;]*$|^m[.,;]* *m[.,;]*$|^masculinum$|^m[.,;]* +subst[. ]*$|^subst[. ]* +m[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der",
-#             "geschlechtswort_vorm_wort": f"der {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m[_.,;]*\?|^m\.\?\.?', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der?",
-#             "geschlechtswort_vorm_wort": f"der? {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, ?männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m[.,;]* +f[.,;]*$|^m\. f\. m\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der (o./ u.a.: die)",
-#             "geschlechtswort_vorm_wort": f"der (o./ u.a.: die) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich vermutlich – o./ u.a. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m[.,;]* +(?:und|u\.) +f[.,;]*$|^m\. und f\. m\. und f\.|^m\. m\. und f\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der u. die",
-#             "geschlechtswort_vorm_wort": f"der u. die {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, Nennwort, männlich u. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m[.,;]* +f[.,;]* +n[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der (o./ u.a.: die, das)",
-#             "geschlechtswort_vorm_wort": f"der (o./ u.a.: die, das) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich vermutlich – o./ u.a. weiblich, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m[.,;]* +n[.,;]*$|^m\. m\. n\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der (o./ u.a.: das)",
-#             "geschlechtswort_vorm_wort": f"der (o./ u.a.: das) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich vermutlich – o./ u.a. sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m[.,;]* +n[.,;]* +f[.,;]*$|^m\. n\. m\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der (o./ u.a. das, die)",
-#             "geschlechtswort_vorm_wort": f"der (o./ u.a. das, die) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich vermutlich – o./ u.a. sächlich, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m\..*nomen +actionis', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der",
-#             "geschlechtswort_vorm_wort": f"der {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort einer Handlung, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^m\..*nomen +agentis', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der",
-#             "geschlechtswort_vorm_wort": f"der {W}",
-#             "grammatik_deutung": f"{g_orig} ~ nennwörtlich Machender, männlich – hauptwörtlich …, namenswörtlich …"
-#         }
-#     if re.search(r'^m\.\; +pl\.\; +f\.|^m\.\; +m\.\; +n\.|^m\., +f\. +m\.;|^m\. +und +f\. +f\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der (u.a.)",
-#             "geschlechtswort_vorm_wort": f"der (u.a.) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich (und weitere Wortformen)"
-#         }
-#     if re.search(r'^m\. (?:adj|vb\.|verb)', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, der",
-#             "geschlechtswort_vorm_wort": f"der {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, männlich (mit Zeitwort-/Eigenschaftswortbezug)"
-#         }
-#
-#     # --- Sächliche Nennwörter ---
-#     if re.search(r'^n[.,;]*$|^n[.,;]* +n[.,;]*$|^neutr\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das",
-#             "geschlechtswort_vorm_wort": f"das {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n[_.,;]*\?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das?",
-#             "geschlechtswort_vorm_wort": f"das? {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, ?sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n[.,;]* +m[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das (o./ u.a.: der)",
-#             "geschlechtswort_vorm_wort": f"das (o./ u.a.: der) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, sächlich vermutlich – o./ u.a. männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n[.,;]* +f[.,;]*$|^n[.,;]* +f[.,;]* +f[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das (o./ u.a.: die)",
-#             "geschlechtswort_vorm_wort": f"das (o./ u.a.: die) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, sächlich vermutlich – o./ u.a. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n[.,;]* +m[.,;]* +f[.,;]*$|^n\. n\. m\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das (o./ u.a.: der, die)",
-#             "geschlechtswort_vorm_wort": f"das (o./ u.a.: der, die) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, sächlich vermutlich – o./ u.a. männlich, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n[.,;]* +f[.,;]* +m[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das (o./ u.a.: die, der)",
-#             "geschlechtswort_vorm_wort": f"das (o./ u.a.: die, der) {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, sächlich vermutlich – o./ u.a. weiblich, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n\..*nomen +actionis', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das",
-#             "geschlechtswort_vorm_wort": f"das {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort einer Handlung – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^n\..*nomen +agentis', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das",
-#             "geschlechtswort_vorm_wort": f"das {W}",
-#             "grammatik_deutung": f"{g_orig} ~ nennwörtlich Machendes, sächlich – hauptwörtlich …, namenswörtlich …"
-#         }
-#     if re.search(r'^n\. adj\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das",
-#             "geschlechtswort_vorm_wort": f"das {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort, sächlich (mit Eigenschaftswortbezug)"
-#         }
-#     if re.search(r'^nomen$|^subst[_.,;\s]*$|^substantivbildung$|^substantiviertes n\.|^substant\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": W,
-#             "geschlechtswort_vorm_wort": W,
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort – Dingwort, Hauptwort, Namenwort, ?Eigenwort"
-#         }
-#     if re.search(r'^subst\. *pl(?:ur)?\.|^pl\.\?', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, die (Mehrzahl)",
-#             "geschlechtswort_vorm_wort": f"die {W} (Mehrzahl)",
-#             "grammatik_deutung": f"{g_orig} ~ Nennwort in der Mehrzahl (Plural)"
-#         }
-#     if re.search(r'^verbalsubstantiv$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{W}, das",
-#             "geschlechtswort_vorm_wort": f"das {W}",
-#             "grammatik_deutung": f"{g_orig} ~ nennwörtliches Zeitwort, Tuwort"
-#         }
-#
-#     # --- Adjektive / Adverbien / Partizipien ---
-#     if re.search(r'^adj(?:ectiv|ect)?\b.*m\..*f\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschaftswort (Beispielen für m. und f.)"
-#         }
-#     if re.search(r'^adj(?:ectiv|ect)?[_.,;]*$|^adj(?:ectiv|ect)?[_.,;]* adj(?:ectiv|ect)?[_.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschaftswort, Beiwort"
-#         }
-#     if re.search(r'^adj(?:ectiv|ect)?[_.,;]*\?[_.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ ?Eigenschaftswort, Beiwort"
-#         }
-#     if re.search(r'^adj(?:ectiv|ect)?[_.,;]* f[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschaftswort, Beiwort (mit Beispiel-Nennwort weiblich)"
-#         }
-#     if re.search(r'^adj(?:ectiv|ect)?[_.,;]* m[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschaftswort, Beiwort (mit Beispiel-Nennwort männlich)"
-#         }
-#     if re.search(r'^adj(?:ectiv|ect)?[_.,;]* +(?:u[nd.]* +)?adv(?:erb)?[_.,;]*$|^adjectiv und adverb', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschaftswort, Beiwort und Umstandswort, Zuwort"
-#         }
-#     if re.search(r'^adv(?:erbiell)?[_.,;]*$|^adv\.\?', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Umstandswort, Zuwort"
-#         }
-#     if re.search(r'^adv\..*adj\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Umstandswort und Eigenschaftswort"
-#         }
-#     if re.search(r'^[kc]onj(?:unction)?[.,;]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Fügewort, Bindewort"
-#         }
-#     if re.search(r'^dim(?:inutiv|in)?[.,;]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Verniedlichung, Verkleinerung"
-#         }
-#     if re.search(r'^interj[.,;]?$|^interje[ck]tion[.,;]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Zwischenwort, Empfindungswort"
-#         }
-#     if re.search(r'^part(?:icz|ic)?[.;]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Mittelwort"
-#         }
-#     if re.search(r'^part(?:icpalesz|icip|iz|ic|icipiales)?[\.\s-]+adj(?:ect)?\b|^adjektivisches part\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ mittelwörtliches Eigenschaftswort, Beiwort"
-#         }
-#     if re.search(r'^part(?:icpalesz|icip|iz|ic|icipiales)?[.\s-]+adj(?:ektiv)?[.\s]+(?:oder )*adv(?:erb)?|^part\.[ -]+adv\.[ ]+adj|^partizipiales', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ mittelwörtliches Umstandswort oder Eigenschaftswort"
-#         }
-#     if re.search(r'^präf\.|^pr&#x00e4;f\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Vorsilbe, Vorfügsel"
-#         }
-#     if re.search(r'^(?:präp|pr&#x00e4;p|praep)[os]*[_.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Vorwort, Verhältniswort"
-#         }
-#     if re.search(r'^(?:präp|pr&#x00e4;p|praep)[osz]*[. -]+adv(?:erb)?.*$|^raumadv\. und (?:präp|pr&#x00e4;p|praep)\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ vorwörtliches Umstandswort"
-#         }
-#     if re.search(r'^(?:präposition|praeposition),\s*conjunction,\s*adv\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Vorwort, Bindewort und Umstandswort"
-#         }
-#     if re.search(r'^fragew\.\s*u\.\s*adv\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Fragewort und Umstandswort"
-#         }
-#     if re.search(r'^indeklin\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Unbeugsam (nicht abwandelbar / indeklinabel)"
-#         }
-#     if re.search(r'^praet\.[;]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Vergangenheit"
-#         }
-#     if re.search(r'^pron(?:omen)?[_.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Vornennwort, Fürwort"
-#         }
-#     if re.search(r'^refl[.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ sich-bezogenes Zeitwort, Tuwort"
-#         }
-#
-#     # --- Tuwörter (Verben) ---
-#     if re.search(r'^subst\. *inf[.]?$|^subst\. *v(?:er)?b[.]?$|^vb\.\s*subst\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ nennwörtliches Zeitwort, Tuwort (Infinitiv)"
-#         }
-#     if re.search(r'^v\. +u\. +subst\. +n\.$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": f"{w}; {W}, das",
-#             "geschlechtswort_vorm_wort": f"{w}; das {W}",
-#             "grammatik_deutung": f"{g_orig} ~ Tuwort und Nennwort sächlich (Tuwort: auch Zeitwort, Tätigkeitswort; Nennwort: auch Dingwort, Hauptwort, Namenwort, ?Eigenwort)"
-#         }
-#     if re.search(r'^st(?:arkes)?[.]* +v(?:erbum|erb)?[.,; ]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ starkes Zeitwort (auch Tuwort, Tätigkeitswort)"
-#         }
-#     if re.search(r'^schw(?:aches)?[.]* +v(?:erbum|erb)?[.,; ]*$|^sw[_.,;]* +vb[.,;]* *$|^swv[.,; ]*$|^schw\.\s*vb\.|^sw\.\s*v\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ schwaches Zeitwort (auch Tuwort, Zeitwort, Tätigkeitswort)"
-#         }
-#     if re.search(r'^untrennbares +v(?:erbum|erb)?[_.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ untrennbares Zeitwort (auch Tuwort, Tätigkeitswort)"
-#         }
-#     if re.search(r'^trennb(?:ares)?[.]* +v(?:erbum|erb)?[.,;]*$|^schw\.\s*trennbares\s*v\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ trennbares Zeitwort (auch Tuwort, Tätigkeitswort)"
-#         }
-#     if re.search(r'^schallmalendes\s+vb\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ schallnachahmendes Zeitwort (Lautmalerei)"
-#         }
-#     if re.search(r'^schw\.\s*v\.\s*adj\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ schwaches Zeitwort (auch als Eigenschaftswort verwendet)"
-#         }
-#     if re.search(r'^inf\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Nennform des Zeitworts (Infinitiv)"
-#         }
-#     if re.search(r'^v[_.,;]*$|^vb[_.,;]*$|^verb[_.,;]*$|^verbum[.,;]*$|^verb\.\s*verb\.|^verb\.\s*m\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Zeitwort (auch Tuwort, Tätigkeitswort)"
-#         }
-#     if re.search(r'^verb(?:al)?[ .-]*adj[_.,;]*$|^substantiviertes adj\.|^substantiviertes adject\.', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschaftswort tuwörtlichen Ursprungs (oder Beiwort zeitwörtlichen Ursprungs)"
-#         }
-#     if re.search(r'^verb(?:al)?[ .-]*adj[_.,;]+[ -–—]+adv[_.,;]*$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Eigenschafts- oder Umstandswort tuwörtlichen Ursprungs"
-#         }
-#     if re.search(r'^tr(?:ans)?[.]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Tuwort oder Zeitwort hinbezüglich, übertragend (Frage: „wen/was? → … !“; transitiv)"
-#         }
-#     if re.search(r'^intr(?:ans)?[.]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Tuwort oder Zeitwort in sich, ohn-hinbezüglich (Frage „wen/was? → ??“ ist offen; intransitiv)"
-#         }
-#     if re.search(r'^zahlw(?:ort)?[.;]?$', g_clean, re.IGNORECASE):
-#         return {
-#             "wort_mit_geschlechtswort": w,
-#             "geschlechtswort_vorm_wort": w,
-#             "grammatik_deutung": f"{g_orig} ~ Zahlwort"
-#         }
-#
-#     # Übrige / Unbekannte Angaben
-#     return {
-#         "wort_mit_geschlechtswort": w,
-#         "geschlechtswort_vorm_wort": w,
-#         "grammatik_deutung": f"{g_orig} ~ ?"
-#     }
 
 
 def erstelle_ohne_filter(ohne_str):
@@ -1144,7 +689,7 @@ Verwendbare Wahlmöglichkeiten:
     for item in eintraege:
         label = item.get('label', '')
         value = item.get('value', '')
-        gram = item.get('gram', '')
+        gram = html_sonderzeichen_als_einzelzeichen(item.get('gram', '')).strip()
 
         label_grosz = begin_grosz(label)# ✔
         gram_hauptgruppe = grammatik_in_hauptgruppen(gram, label_grosz) # ✔

@@ -169,6 +169,8 @@ def sz_ersetzen(w):
         (r'^gesträusz', 'gesträuß'), (r'^Gesträusz', 'Gesträuß'),
         (r'^grösz', 'größ'), (r'^Grösz', 'Größ'),
         (r'^grosz', 'groß'), (r'^Grosz', 'Groß'),
+        (r'^lasz', 'laß'), (r'^Lasz', 'Laß'),
+        (r'^mesz', 'meß'), (r'^Mesz', 'Meß'),
         (r'^misz', 'miß'), (r'^Misz', 'Miß'),
         (r'^räszlicht', 'räßlicht'), (r'^reszlicht', 'reßlicht'),
         (r'^rusz', 'ruß'), (r'^Rusz', 'Ruß'),
@@ -306,17 +308,17 @@ def grammatik_in_hauptgruppen(g, w):
 
 _FUNDREGELN_SPRACHKUNDLICH = [
     # --- Weibliche Nennwörter ---
-    (r'^f[.,;]*$|^f[.,;]* *f[.,;]*$|^fem[.,;]*$|^f[.,;]* +subst[. ]*$|^subst[. ]* +f[.,;]*$|^schw\. f\.',
+    (r'^f[_.,;]*$|^f[_.,;]* *f[_.,;]*$|^fem[.,;]*$|^f[_.,;]* +subst[. ]*$|^subst[. ]* +f[_.,;]*$|^schw\. f\.',
      "{W}, die", "die {W}", "Nennwort, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^f[_.,;]*\?$',
      "{W}, die?", "die? {W}", "Nennwort, ?weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +m[.,;]*$|^f\. f\. m\.|^f\. m\. m\.',
+    (r'^f[_.,;]* +m[_.,;]*$|^f\. f\. m\.|^f\. m\. m\.',
      "{W}, die (o./ u.a.: der)", "die (o./ u.a.: der) {W}", "Nennwort, weiblich vermutlich – o./ u.a. männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +m[.,;]* +n[.,;]*$|^f\. m\. f\. n\.',
+    (r'^f[_.,;]* +m[_.,;]* +n[_.,;]*$|^f\. m\. f\. n\.',
      "{W}, die (o./ u.a.: der, das)", "die (o./ u.a.: der, das) {W}", "Nennwort, weiblich vermutlich – o./ u.a. männlich, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +n[.,;]*$|^f[.,;]* *n[.,;]* *n[.,;]*$',
+    (r'^f[_.,;]* +n[_.,;]*$|^f[_.,;]* *n[_.,;]* *n[_.,;]*$',
      "{W}, die (o./ u.a.: das)", "die (o./ u.a.: das) {W}", "Nennwort, weiblich vermutlich – o./ u.a. sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^f[.,;]* +n[.,;]* +m[.,;]*$',
+    (r'^f[_.,;]* +n[_.,;]* +m[_.,;]*$',
      "{W}, die (o./ u.a.: das, der)", "die (o./ u.a.: das, der) {W}", "Nennwort, weiblich vermutlich – o./ u.a. sächlich, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^f\..*nomen +actionis',
      "{W}, die", "die {W}", "Nennwort einer Handlung, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
@@ -326,19 +328,19 @@ _FUNDREGELN_SPRACHKUNDLICH = [
      "{W}, die", "die {W}", "Nennwort, weiblich (mit weiteren Angaben)"),
 
     # --- Männliche Nennwörter ---
-    (r'^m[.,;]*$|^m[.,;]* *m[.,;]*$|^masculinum$|^m[.,;]* +subst[. ]*$|^subst[. ]* +m[.,;]*$',
+    (r'^m[_.,;]*$|^m[_.,;]* *m[_.,;]*$|^masculinum$|^m[_.,;]* +subst[. ]*$|^subst[. ]* +m[_.,;]*$',
      "{W}, der", "der {W}", "Nennwort, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^m[_.,;]*\?|^m\.\?\.?',
      "{W}, der?", "der? {W}", "Nennwort, ?männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +f[.,;]*$|^m\. f\. m\.',
+    (r'^m[_.,;]* +f[_.,;]*$|^m\. f\. m\.',
      "{W}, der (o./ u.a.: die)", "der (o./ u.a.: die) {W}", "Nennwort, männlich vermutlich – o./ u.a. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +(?:und|u\.) +f[.,;]*$|^m\. und f\. m\. und f\.|^m\. m\. und f\.',
+    (r'^m[_.,;]* +(?:und|u\.) +f[_.,;]*$|^m\. und f\. m\. und f\.|^m\. m\. und f\.',
      "{W}, der u. die", "der u. die {W}", "Nennwort, Nennwort, männlich u. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +f[.,;]* +n[.,;]*$',
+    (r'^m[_.,;]* +f[_.,;]* +n[_.,;]*$',
      "{W}, der (o./ u.a.: die, das)", "der (o./ u.a.: die, das) {W}", "Nennwort, männlich vermutlich – o./ u.a. weiblich, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +n[.,;]*$|^m\. m\. n\.',
+    (r'^m[_.,;]* +n[_.,;]*$|^m\. m\. n\.',
      "{W}, der (o./ u.a.: das)", "der (o./ u.a.: das) {W}", "Nennwort, männlich vermutlich – o./ u.a. sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^m[.,;]* +n[.,;]* +f[.,;]*$|^m\. n\. m\.',
+    (r'^m[_.,;]* +n[_.,;]* +f[_.,;]*$|^m\. n\. m\.',
      "{W}, der (o./ u.a. das, die)", "der (o./ u.a. das, die) {W}", "Nennwort, männlich vermutlich – o./ u.a. sächlich, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^m\..*nomen +actionis',
      "{W}, der", "der {W}", "Nennwort einer Handlung, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
@@ -350,17 +352,17 @@ _FUNDREGELN_SPRACHKUNDLICH = [
      "{W}, der", "der {W}", "Nennwort, männlich (mit Zeitwort-/Eigenschaftswortbezug)"),
 
     # --- Sächliche Nennwörter ---
-    (r'^n[.,;]*$|^n[.,;]* +n[.,;]*$|^neutr\.',
+    (r'^n[_.,;]*$|^n[_.,;]* +n[_.,;]*$|^neutr\.',
      "{W}, das", "das {W}", "Nennwort, sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^n[_.,;]*\?$',
      "{W}, das?", "das? {W}", "Nennwort, ?sächlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +m[.,;]*$',
+    (r'^n[_.,;]* +m[_.,;]*$',
      "{W}, das (o./ u.a.: der)", "das (o./ u.a.: der) {W}", "Nennwort, sächlich vermutlich – o./ u.a. männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +f[.,;]*$|^n[.,;]* +f[.,;]* +f[.,;]*$',
+    (r'^n[_.,;]* +f[_.,;]*$|^n[_.,;]* +f[_.,;]* +f[_.,;]*$',
      "{W}, das (o./ u.a.: die)", "das (o./ u.a.: die) {W}", "Nennwort, sächlich vermutlich – o./ u.a. weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +m[.,;]* +f[.,;]*$|^n\. n\. m\.',
+    (r'^n[_.,;]* +m[_.,;]* +f[_.,;]*$|^n\. n\. m\.',
      "{W}, das (o./ u.a.: der, die)", "das (o./ u.a.: der, die) {W}", "Nennwort, sächlich vermutlich – o./ u.a. männlich, weiblich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
-    (r'^n[.,;]* +f[.,;]* +m[.,;]*$',
+    (r'^n[_.,;]* +f[_.,;]* +m[_.,;]*$',
      "{W}, das (o./ u.a.: die, der)", "das (o./ u.a.: die, der) {W}", "Nennwort, sächlich vermutlich – o./ u.a. weiblich, männlich – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
     (r'^n\..*nomen +actionis',
      "{W}, das", "das {W}", "Nennwort einer Handlung – Dingwort, Hauptwort, Namenwort, ?Eigenwort"),
@@ -379,8 +381,8 @@ _FUNDREGELN_SPRACHKUNDLICH = [
     (r'^adj(?:ectiv|ect)?\b.*m\..*f\.', "{w}", "{w}", "Eigenschaftswort (Beispielen für m. und f.)"),
     (r'^adj(?:ectiv|ect)?[_.,;]*$|^adj(?:ectiv|ect)?[_.,;]* adj(?:ectiv|ect)?[_.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort"),
     (r'^adj(?:ectiv|ect)?[_.,;]*\?[_.,;]*$', "{w}", "{w}", "?Eigenschaftswort, Beiwort"),
-    (r'^adj(?:ectiv|ect)?[_.,;]* f[.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort weiblich)"),
-    (r'^adj(?:ectiv|ect)?[_.,;]* m[.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort männlich)"),
+    (r'^adj(?:ectiv|ect)?[_.,;]* f[_.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort weiblich)"),
+    (r'^adj(?:ectiv|ect)?[_.,;]* m[_.,;]*$', "{w}", "{w}", "Eigenschaftswort, Beiwort (mit Beispiel-Nennwort männlich)"),
     (r'^adj(?:ectiv|ect)?[_.,;]* +(?:u[nd.]* +)?adv(?:erb)?[_.,;]*$|^adjectiv und adverb', "{w}", "{w}", "Eigenschaftswort, Beiwort und Umstandswort, Zuwort"),
     (r'^adv(?:erbiell)?[_.,;]*$|^adv\.\?', "{w}", "{w}", "Umstandswort, Zuwort"),
     (r'^adv\..*adj\.', "{w}", "{w}", "Umstandswort und Eigenschaftswort"),
@@ -390,9 +392,9 @@ _FUNDREGELN_SPRACHKUNDLICH = [
     (r'^part(?:icz|ic)?[.;]?$', "{w}", "{w}", "Mittelwort"),
     (r'^part(?:icpalesz|icip|iz|ic|icipiales)?[\.\s-]+adj(?:ect)?\b|^adjektivisches part\.', "{w}", "{w}", "mittelwörtliches Eigenschaftswort, Beiwort"),
     (r'^part(?:icpalesz|icip|iz|ic|icipiales)?[.\s-]+adj(?:ektiv)?[.\s]+(?:oder )*adv(?:erb)?|^part\.[ -]+adv\.[ ]+adj|^partizipiales', "{w}", "{w}", "mittelwörtliches Umstandswort oder Eigenschaftswort"),
-    (r'^präf\.|^pr&#x00e4;f\.', "{w}", "{w}", "Vorsilbe, Vorfügsel"),
-    (r'^(?:präp|pr&#x00e4;p|praep)[os]*[_.,;]*$', "{w}", "{w}", "Vorwort, Verhältniswort"),
-    (r'^(?:präp|pr&#x00e4;p|praep)[osz]*[. -]+adv(?:erb)?.*$|^raumadv\. und (?:präp|pr&#x00e4;p|praep)\.', "{w}", "{w}", "vorwörtliches Umstandswort"),
+    (r'^präf\.', "{w}", "{w}", "Vorsilbe, Vorfügsel"),
+    (r'^(?:präp|praep)[os]*[_.,;]*$', "{w}", "{w}", "Vorwort, Verhältniswort"),
+    (r'^(?:präp|praep)[osz]*[. -]+adv(?:erb)?.*$|^raumadv\. und (?:präp|praep)\.', "{w}", "{w}", "vorwörtliches Umstandswort"),
     (r'^(?:präposition|praeposition),\s*conjunction,\s*adv\.', "{w}", "{w}", "Vorwort, Bindewort und Umstandswort"),
     (r'^fragew\.\s*u\.\s*adv\.', "{w}", "{w}", "Fragewort und Umstandswort"),
     (r'^indeklin\.', "{w}", "{w}", "Unbeugsam (nicht abwandelbar / indeklinabel)"),
@@ -1430,7 +1432,7 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
 
     for item in rohe_treffer:
         lemma = item.get('lemma', '')
-        gram = item.get('gram', '')
+        gram = html_sonderzeichen_als_einzelzeichen(item.get('gram', '')).strip()
         wbnetzid = item.get('wbnetzid', '')
         textid = str(item.get('textid', ''))
         match = item.get('match', '')
