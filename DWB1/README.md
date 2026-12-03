@@ -28,6 +28,7 @@ https://woerterbuchnetz.de/DWB/
     -h,  --Hilfe          Hilfetext dieses Programms ausgeben.
     -l,-L, --Lemmaabfrage Die Abfrage, die getätigt werden soll, z.B. „hinun*“ oder „*glaub*“ u.ä.
                           mehrere Suchwörter zugleich sind möglich: „*wohn*, *wöhn*“
+    -o,  --ohne           ohne Wörter (Wortliste z.B. --ohne 'aufstand, verstand' bei --Lemmaabfrage '*stand*')
     -F,  --Fundstellen    Fundstellen mit abfragen, jedes Stichworts
     -H,  --HTML           HTML-Datei erzeugen
     -O,  --ODT            ODT-Datei (für LibreOffice) erzeugen. 
@@ -41,7 +42,6 @@ https://woerterbuchnetz.de/DWB/
                           Behalte auch die Zwischendateien, die normalerweise gelöscht werden
     -s,  --stillschweigend
                           Kaum Meldungen ausgeben
-    -o,  --ohne           ohne Wörter (Wortliste z.B. --ohne 'aufstand, verstand' bei --Lemmaabfrage '*stand*')
          --entwickeln, --debug
                           Befehlsmeldungen ausgeben, die ausgeführt werden (für Programmier-Entwicklung)
          --farb-frei      Meldungen ohne Farben ausgeben

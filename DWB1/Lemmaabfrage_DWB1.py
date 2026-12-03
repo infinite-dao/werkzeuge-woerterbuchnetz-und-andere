@@ -289,6 +289,27 @@ def grammatik_in_hauptgruppen(g, w):
     # 4. Andere Wortarten (Präpositionen, Konjunktionen, Interjektionen, Pronomen, Zahlwörter, Präfixe)
     return "unbekannt"
 
+
+def ermittle_hauptgruppen_ueberschrift(hauptgruppe):
+    """Gibt die standardisierte Abschnittsüberschrift für eine Grammatik-Hauptgruppe zurück."""
+    if not hauptgruppe:
+        return "Ohne Begriffsangabe der Sprachkunde"
+
+    hg_norm = str(hauptgruppe).strip().lower()
+    ueberschriften = {
+        "": "Ohne Begriffsangabe der Sprachkunde",
+        "ohne": "Ohne Begriffsangabe der Sprachkunde",
+        "eigenschaftlich": "Eigenschaftlich i.w.S. Umstandswörter, Mittelwörter (Adjektive, Adverbien, Partizipien usw.)",
+        "nennwörtlich": "Nennwörter, Dingwörter, Hauptwörter (Substantive)",
+        "tuwörtlich": "Tuwörter, Zeitwörter (Verben)",
+        "unbekannt": "Andere Wortarten",
+    }
+    if hg_norm in ueberschriften:
+        return ueberschriften[hg_norm]
+
+    # Sicherstellen, dass Überschriften immer großgeschrieben beginnen
+    return str(hauptgruppe).strip()[:1].upper() + str(hauptgruppe).strip()[1:]
+
 # ---------------------------------------------------------------------------
 # Zusammengestellte Regeltabelle (aller) Sprachkunde-Begriffe gedeutscht
 # Format: (regelreiche-Mustersuche; Wort, Geschlechtswort; Geschlechtswort Wort; Sprachkundliche Begriffsdeutung)
@@ -519,16 +540,16 @@ def lade_kwic_fundstelle(wbnetzkwiclink, textid):
 
         if ist_suchwort:
             wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{textid}">{word}</b>'
+        elif typeset == 'caps' or elementtype in ('authorprose', 'authorverse', 'author'):
+            if charposition == 'super':
+                wort_formatiert = f'<span class="kapitaelchen" custom-style="Kapitälchen"><sup>{word}</sup></span>'
+            else:
+                wort_formatiert = f'<span class="kapitaelchen" custom-style="Kapitälchen">{word}</span>'
         elif typeset == 'italics':
             if charposition == 'super':
                 wort_formatiert = f'<i><sup>{word}</sup></i>'
             else:
                 wort_formatiert = f'<i>{word}</i>'
-        elif typeset == 'caps':
-            if charposition == 'super':
-                wort_formatiert = f'<span style="font-variant:small-caps"><sup>{word}</sup></span>'
-            else:
-                wort_formatiert = f'<span style="font-variant:small-caps">{word}</span>'
         elif typeset == 'recte' or True:
             if charposition == 'super':
                 wort_formatiert = f'<sup>{word}</sup>'
@@ -541,10 +562,92 @@ def lade_kwic_fundstelle(wbnetzkwiclink, textid):
 
     rohtext = "".join(ergebnis_teile)
     rohtext = rohtext.replace("</i><i>", "")
+    rohtext = rohtext.replace('</span><span class="kapitaelchen" custom-style="Kapitälchen">', '')
+    rohtext = re.sub(r'<span\s+style="font-variant:\s*small-caps;?"\s*>', '<span class="kapitaelchen" custom-style="Kapitälchen">', rohtext)
     # Formatierung mit Guillemets und Auslassungspunkten
     rohtext = re.sub(r'»([ ;.:]+)', r'»…\1', f"»{rohtext}«")
     rohtext = rohtext.replace("«", "…«")
     return rohtext
+
+
+def formatiere_kwic_fuer_wiki(kwic_html):
+    """Wandelt HTML-formatierte KWIC-Fundstellen in saubere Wikitext-Syntax um (unter Beibehaltung von HTML-Tags für Auszeichnungen)."""
+    if not kwic_html:
+        return ""
+    t = kwic_html
+    t = html_sonderzeichen_als_einzelzeichen(t)
+    t = re.sub(r'\s+custom-style=[\"\'][^\"\']*[\"\']', '', t)
+    t = re.sub(r'<span\s+style=[\"\']font-variant:\s*small-caps;?[\"\']\s*>', '<span class="kapitaelchen">', t)
+    t = t.replace('</span><span class="kapitaelchen">', '')
+    t = re.sub(r'[\r\n]+', ' ', t)
+    return t.strip()
+
+
+def html_abkuerzungen_zu_wiki(html_text):
+    """Konvertiert das Abkürzungsverzeichnis aus HTML in MediaWiki-Wikitext."""
+    if not html_text:
+        return ""
+    sections = re.split(r'(?=<h1)', html_text)
+    wiki_sections = []
+    for sec in sections:
+        if not sec.strip() or '<h1' not in sec:
+            continue
+        h1_m = re.search(r'<h1(?:\s+id=[\"\']([^\"]+)[\"\'])?[^>]*>(.*?)</h1>', sec, re.DOTALL)
+        if not h1_m:
+            continue
+        sec_id = h1_m.group(1) or ''
+        sec_title = html.unescape(re.sub(r'<[^>]+>', '', h1_m.group(2))).strip()
+
+        id_span = f'<span id="{sec_id}"></span> ' if sec_id else ''
+        wiki_header = f"=== {id_span}{sec_title} ==="
+
+        div_pos = sec.find('<div class="vierspaltig')
+        if div_pos != -1:
+            pre_html = sec[h1_m.end():div_pos]
+            div_html = sec[div_pos:]
+        else:
+            pre_html = sec[h1_m.end():]
+            div_html = ""
+
+        pre_text = pre_html
+        pre_text = re.sub(r'<!--.*?-->', '', pre_text, flags=re.DOTALL)
+        pre_text = re.sub(r'<a\s+href=[\"\']([^\"]+)[\"\'][^>]*>(.*?)</a>', r'[\1 \2]', pre_text, flags=re.DOTALL)
+        pre_text = re.sub(r'<span class=[\"\']betont[\"\'][^>]*>(.*?)</span>', r"''\1''", pre_text, flags=re.DOTALL)
+        pre_text = re.sub(r'<(?:i|em)>(.*?)</(?:i|em)>', r"''\1''", pre_text, flags=re.DOTALL)
+
+        blocks = []
+        for blk in re.finditer(r'<(?:p|li)[^>]*>(.*?)</(?:p|li)>', pre_text, flags=re.DOTALL):
+            tag_content = blk.group(1)
+            is_li = blk.group(0).startswith('<li')
+            clean_blk = html.unescape(re.sub(r'<[^>]+>', '', tag_content))
+            clean_blk = clean_blk.replace('\xa0', ' ').replace('&shy;', '').replace('\xad', '')
+            clean_blk = re.sub(r'[ \t\r\f\v]+', ' ', clean_blk).strip()
+            clean_blk = re.sub(r'\n\s*', ' ', clean_blk).strip()
+            if clean_blk:
+                if is_li:
+                    blocks.append(f"* {clean_blk}")
+                else:
+                    blocks.append(clean_blk)
+        pre_wiki = "\n\n".join(blocks)
+
+        end_div = div_html.find('</div>')
+        if end_div != -1:
+            div_body = div_html[:end_div]
+        else:
+            div_body = div_html
+
+        entries = []
+        for p_m in re.finditer(r'<p>(?:<i>|<em>)(.*?)(?:</i>|</em>)\s*~\s*(.*?)</p>', div_body, re.DOTALL):
+            abk = html.unescape(p_m.group(1).strip())
+            erl = html.unescape(re.sub(r'<[^>]+>', '', p_m.group(2)).strip())
+            entries.append(f"''{abk}'' ~ {erl}")
+
+        entries_wiki = "\n\n".join(entries)
+        div_wiki = f'<div class="vierspaltig mit-haengendem-einzug dichter-text">\n\n{entries_wiki}\n\n</div>'
+
+        wiki_sections.append(f"{wiki_header}\n\n{pre_wiki}\n\n{div_wiki}")
+
+    return "\n\n".join(wiki_sections)
 
 
 def main():
@@ -552,21 +655,32 @@ def main():
         description="Ein Wort aus der Programm-Schnitt-Stelle (PSS/API) des Grimm-Wörterbuchs DWB abfragen und daraus strukturierte Listen-Textdokumente erstellen.",
         add_help=False
     )
-    parser.add_argument('-h', '--Hilfe', '--hilfe', action='store_true', help='Hilfetext dieses Programms ausgeben.')
+    parser.add_argument('-h', '--Hilfe', '--hilfe', dest='Hilfe', action='store_true', help='Hilfetext dieses Programms ausgeben.')
     parser.add_argument('-l', '-L', '--Lemmaabfrage', '--lemmaabfrage', dest='lemmaabfrage', type=str, default=None,
                         help='Die Abfrage, die getätigt werden soll, z.B. „hinun*“ oder „*glaub*“. Mehrere Suchwörter zugleich sind möglich: „*wohn*, *wöhn*“')
-    parser.add_argument('-F', '--Fundstellen', '--fundstellen', action='store_true', help='Fundstellen jedes Stichworts mit abfragen.')
-    parser.add_argument('-H', '--HTML', '--html', action='store_true', help='HTML-Datei erzeugen')
-    parser.add_argument('-O', '--ODT', '--odt', action='store_true', help='ODT-Datei (für LibreOffice) erzeugen (benötigt pandoc)')
-    parser.add_argument('--Liste_Einzelabschnitte', '--Einzeltabelle', dest='liste_einzelabschnitte', action='store_true',
-                        help='Wörtertabelle als Wörterliste in Einzelabschnitte umschreiben (als Markdown-Text)')
-    parser.add_argument('-T', '--Telegrammarkdown', '--telegrammarkdown', action='store_true', help='MD-Datei (für Text in Markdown bei Telegram) erzeugen')
-    parser.add_argument('-b', '--behalte_Dateien', '--behalte_dateien', action='store_true', help='Behalte auch temporäre Zwischendateien')
-    parser.add_argument('-s', '--stillschweigend', action='store_true', help='Kaum Meldungen ausgeben')
-    parser.add_argument('-o', '--ohne', dest='ohne', type=str, default='',
+    parser.add_argument('-F', '--Fundstellen', '--fundstellen', dest='Fundstellen', action='store_true', help='Fundstellen jedes Stichworts mit abfragen.')
+    parser.add_argument('-H', '--HTML', '--html', '--Html', dest='HTML', action='store_true', help='HTML-Datei erzeugen')
+    parser.add_argument('-O', '--ODT', '--odt', '--Odt', dest='ODT', action='store_true', help='ODT-Datei (für LibreOffice) erzeugen (benötigt pandoc)')
+    parser.add_argument('-w', '-W', '--WIKI', '--wiki', '--Wiki', dest='WIKI', action='store_true', help='Wikitext-Datei (.wiki) erzeugen')
+    parser.add_argument(
+        '--Liste-Einzelabschnitte', '--Liste_Einzelabschnitte',
+        '--liste-einzelabschnitte', '--liste_einzelabschnitte',
+        '--Einzeltabelle', '--einzeltabelle',
+        dest='liste_einzelabschnitte', action='store_true',
+        help='Wörtertabelle als Wörterliste in Einzelabschnitte umschreiben (als Markdown-Text)')
+    parser.add_argument('-T', '--Telegrammarkdown', '--telegrammarkdown', '--TelegramMarkdown', '--Telegram-Markdown', '--telegram-markdown', dest='Telegrammarkdown', action='store_true', help='MD-Datei (für Text in Markdown bei Telegram) erzeugen')
+    parser.add_argument(
+        '-b',
+        '--behalte-Dateien', '--behalte-dateien',
+        '--behalte_Dateien', '--behalte_dateien',
+        dest='behalte_Dateien', action='store_true',
+        help='Behalte auch temporäre Zwischendateien')
+    parser.add_argument('-s', '--stillschweigend', dest='stillschweigend', action='store_true', help='Kaum Meldungen ausgeben')
+    parser.add_argument('-o', '--ohne', '--Ohne', dest='ohne', type=str, default='',
                         help='ohne Wörter (Wortliste z.B. --ohne "aufstand, verstand" bei --Lemmaabfrage "*stand*")')
-    parser.add_argument('--entwickeln', '--debug', action='store_true', help='Entwicklungs- und Debugmeldungen ausgeben')
-    parser.add_argument('--farb-frei', action='store_true', help='Meldungen ohne Farben ausgeben')
+    parser.add_argument('--entwickeln', '--debug', dest='entwickeln', action='store_true', help='Entwicklungs- und Debugmeldungen ausgeben')
+    parser.add_argument('--farb-frei', '--farbfrei',
+                        dest='farb_frei', action='store_true', help='Meldungen ohne Farben ausgeben')
 
     args = parser.parse_args()
 
@@ -576,30 +690,34 @@ def main():
         hilfe_text = f"""Nutzung:
   {sys.argv[0]} [-h] [-s] [-H] [-O] -l "*wohl*"
 
-Ein Wort aus der Programm-Schnitt-Stelle (PSS, engl. API) des Grimm-Wörterbuchs
-DWB abfragen und daraus Listen-Textdokumente erstellen. Im Normalfall werden erzeugt:
-- Textdatei reine Wortliste (ohne Zusätzliches)
-- Textdatei mit Grammatik-Einträgen
-Zusätzlich kann man eine HTML- oder ODT-Datei erstellen lassen (benötigt ggf. pandoc / tidy).
+Einzelne Worteinträge, Hauptstichwörter (Lemma) des Grimm-Wörterbuchs DWB1 abfragen 
+und daraus verschiedene Textdokumente als Wörterlisten erstellen. In der schlichten Ausgabe werden erzeugt:
+  - Textdatei reine Wortliste (ohne Zusätzliches)
+  - Textdatei mit Sprachkunde-Einträgen (Grammatik-Angaben aus Grimm)
+Zusätzlich kann man eine HTML-, ODT- oder WIKI-Datei erstellen lassen (benötigt pandoc / tidy).
 
-Verwendbare Wahlmöglichkeiten:
+Anwendbare Befehlsmöglichkeiten:
 -h,  --Hilfe          Hilfetext dieses Programms ausgeben.
--l,-L, --Lemmaabfrage Die Abfrage, die getätigt werden soll, z.B. „hinun*“ oder „*glaub*“ u.ä.
-                      mehrere Suchwörter zugleich sind möglich: „*wohn*, *wöhn*“
--F,  --Fundstellen    Fundstellen mit abfragen, jedes Stichworts
+                      --------------------------
+-l,-L, --Lemmaabfrage Die Abfrage, die getätigt werden soll, z.B. "hinun*" oder "*glaub*" u.ä.
+                      mehrere Suchwörter zugleich sind möglich: "*wohn*, *wöhn*"
+-o,  --ohne           ohne Wörter (Wortliste z.B. bei --Lemmaabfrage "*stand*" --ohne "aufstand, verstand")
+                      --------------------------
+-F,  --Fundstellen    Textauszug als Fundstellen jedes einzelnen Stichworts (Lemma) zusätzlich nachfragen
 -H,  --HTML           HTML-Datei erzeugen
 -O,  --ODT            ODT-Datei (für LibreOffice) erzeugen. 
                       Hierbei dient pandoc_Vorlage_DWB1_Wörterliste.odt als Vorlagendatei, 
                       die gerne umgestaltet werden kann.
-     --Liste_Einzelabschnitte
-                      Wörtertabelle als Wörterliste in Einzelabschnitte umschreiben (als Markdown-Text)
+-w,  --WIKI           Wikitext-Datei (.wiki) erzeugen
+     --Liste-Einzelabschnitte
+                      Wörterliste in sprachkundliche Einzelabschnitte einteilen, und als Textdatei erzeugen (Markdown-Text)
 -T,  --Telegrammarkdown
                       MD-Datei (für Text in Markdown bei Telegram) erzeugen
--b,  --behalte_Dateien
-                      Behalte auch die Zwischendateien, die normalerweise gelöscht werden
+                      --------------------------
+-b,  --behalte-Dateien
+                      Behalte auch die Zwischenablagedateien, die regulär gelöscht werden
 -s,  --stillschweigend
                       Kaum Meldungen ausgeben
--o,  --ohne           ohne Wörter (Wortliste z.B. --ohne 'aufstand, verstand' bei --Lemmaabfrage '*stand*')
      --entwickeln, --debug
                       Befehlsmeldungen ausgeben, die ausgeführt werden (für Programmier-Entwicklung)
      --farb-frei      Meldungen ohne Farben ausgeben
@@ -634,16 +752,16 @@ Verwendbare Wahlmöglichkeiten:
     ohne_text, ohne_regex, ohne_regex_xml = erstelle_ohne_filter(args.ohne)
 
     # Dateinamen definieren
-    heute_str = datetime.datetime.now().strftime('%Y%m%d')
+    heute_bezeichnung = datetime.datetime.now().strftime('%Y%m%d')
     if len(ohne_text) > 0:
-        datei_vorfuegung = f"{lemma_text} und ohne Wörter_Lemmata-Abfrage-DWB1_{heute_str}"
+        datei_vorfuegung = f"{lemma_text} und ohne Wörter Lemmata-Abfrage DWB1, {heute_bezeichnung}"
     else:
-        datei_vorfuegung = f"{lemma_text}_Lemmata-Abfrage-DWB1_{heute_str}"
+        datei_vorfuegung = f"{lemma_text} Lemmata-Abfrage DWB1, {heute_bezeichnung}"
 
     json_speicher_datei = f"{datei_vorfuegung}.json"
-    json_speicher_datei_ueberarbeitet = f"{datei_vorfuegung}-ordentlich überarbeitet.json"
-    datei_utf8_text_zwischenablage = f"{datei_vorfuegung}-utf8_Zwischenablage.txt"
-    datei_utf8_text_zwischenablage_gram = f"{datei_vorfuegung}-utf8_Zwischenablage mit Sprachkunde.txt"
+    json_speicher_datei_ueberarbeitet = f"{datei_vorfuegung} ordentlich überarbeitet.json"
+    datei_utf8_text_zwischenablage = f"{datei_vorfuegung}-utf8 Zwischenablage.txt"
+    datei_utf8_text_zwischenablage_gram = f"{datei_vorfuegung}-utf8 Zwischenablage mit Sprachkunde.txt"
     datei_utf8_reiner_text = f"{datei_vorfuegung}-utf8 nur Wörter.txt"
     datei_utf8_reiner_text_gram = f"{datei_vorfuegung}-utf8 nur Wörter mit Sprachkunde.txt"
     datei_utf8_html_zwischenablage_gram = f"{datei_vorfuegung}-utf8 Zwischenablage Wortliste mit Sprachkunde.html"
@@ -652,6 +770,7 @@ Verwendbare Wahlmöglichkeiten:
     datei_utf8_html_gram_tidy_worttabelle_odt = f"{datei_vorfuegung}-utf8 Wortliste mit Sprachkunde-tidy Einzeltabelle.odt"
     datei_utf8_html_gram_tidy_worttabelle_odt_einzelabschnitte = f"{datei_vorfuegung}-utf8 Wortliste mit Sprachkunde-tidy Einzelabschnitte.md"
     datei_utf8_odt_gram = f"{datei_vorfuegung} Wortliste mit Sprachkunde.odt"
+    datei_utf8_wiki = f"{datei_vorfuegung} Wortliste mit Sprachkunde.wiki"
     datei_diese_wbnetzkwiclink = f"{datei_utf8_html_zwischenablage_gram}.wbnetzkwiclink.txt"
     datei_utf8_html_gram_tidy_markdown_telegram = f"{datei_vorfuegung}-utf8 Wortliste mit Sprachkunde-tidy (Telegram).md"
 
@@ -787,21 +906,21 @@ Verwendbare Wahlmöglichkeiten:
     if not args.stillschweigend:
         print(f"{farben.GRUEN}Weiterverarbeitung → JSON{farben.RESET} {anzahl_verarbeitete_eintraege} eineinzige Wörter aus {anzahl_alle_eintraege} Ergebnissen", file=sys.stderr)
 
-    # 3. HTML-Ausgabe vorbereiten (sofern -H, -O, -T oder Einzelabschnitte gefordert)
-    if args.HTML or args.ODT or args.Telegrammarkdown or args.liste_einzelabschnitte:
+    # 3. HTML-Ausgabe vorbereiten (sofern -H, -O, -w, -T oder Einzelabschnitte gefordert)
+    if args.HTML or args.ODT or args.WIKI or args.Telegrammarkdown or args.liste_einzelabschnitte:
         if not args.stillschweigend:
             print(f"{farben.GRUEN}Weiterverarbeitung → JSON{farben.RESET} ({datei_utf8_html_zwischenablage_gram})", file=sys.stderr)
 
         # Einleitungstext für HTML
         zusatz_html = f"; in der Liste wurden folgende Wortverbindungen bewußt entfernt, d.h. ohne „{ohne_text}“." if ohne_text else "."
         if lemma_text.startswith('…') and lemma_text.endswith('…'):
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <i>{lemma_text}</i> zu tun haben){zusatz_html}"
+            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> zu tun haben){zusatz_html}"
         elif lemma_text.startswith('…'):
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} übearbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung <i>{lemma_text}</i> gemein haben){zusatz_html}"
+            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> gemein haben){zusatz_html}"
         elif lemma_text.endswith('…'):
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang <i>{lemma_text}</i> gemein haben){zusatz_html}"
+            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> gemein haben){zusatz_html}"
         else:
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <i>{lemma_text}</i> zu tun haben){zusatz_html}"
+            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> zu tun haben){zusatz_html}"
 
         # Fundstellen laden, falls -F aktiv
         kwic_fundstellen = {}
@@ -835,11 +954,11 @@ Verwendbare Wahlmöglichkeiten:
             if args.Fundstellen:
                 fundstelle_spalte = f"<td>{kwic_fundstellen.get(val, '')}</td>"
 
-            link_html = f'<small><a href="https://www.woerterbuchnetz.de/DWB?lemid={val}">woerterbuchnetz.de/DWB/{lab}</a>, <a href="https://www.woerterbuchnetz.de/DWB?lemid={val}">woerterbuchnetz.de/DWB?lemid={val}</a></small>'
+            link_html = f'<small><a href="https://woerterbuchnetz.de/DWB?lemid={val}">woerterbuchnetz.de/DWB/{lab}</a>, <a href="https://woerterbuchnetz.de/DWB?lemid={val}">woerterbuchnetz.de/DWB?lemid={val}</a></small>'
             zeile_html = f"<tr><td>{wort_geschlecht}</td>{fundstelle_spalte}<td>{gram_deutung}</td><td>{link_html}</td></tr>"
             html_zeilen.append(zeile_html)
 
-        tabellenkopf_fundstelle = "<th>Textauszug (gekürzt)</th>" if args.Fundstellen else ""
+        tabellenkopf_fundstelle = '<th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Textauszug (gekürzt)</th>' if args.Fundstellen else ""
         abkuerzungs_hinweis = ""
         abkuerzungen_anhang = ""
 
@@ -851,30 +970,57 @@ Verwendbare Wahlmöglichkeiten:
         ]
         abk_datei = next((pfad_hier for pfad_hier in abk_pfade if pfad_hier.is_file()), None)
         if args.Fundstellen and abk_datei:
-            abkuerzungs_hinweis = '<p>Siehe auch das <a class="local" href="#abschnitt-GRIMM_Abkuerzungen">Abkürzungsverzeichnis</a>.</p>\n'
+            abkuerzungs_hinweis = '<div custom-style="Einzug erste Zeile"><p class="einzug-erste-zeile">Siehe auch das <a class="local" href="#abschnitt-GRIMM_Abkuerzungen">Abkürzungsverzeichnis</a>.</p></div>\n'
             try:
                 abkuerzungen_anhang = abk_datei.read_text(encoding='utf-8')
             except Exception:
                 abkuerzungen_anhang = ""
 
-        html_technischer_hinweis = '<p>Für die Techniker: Die Abfrage wurde mit <a href="https://github.com/infinite-dao/werkzeuge-woerterbuchnetz-und-andere/tree/main/DWB1#stichwörter-abfragen"><code>Lemmaabfrage_DWB1.py</code> (siehe GitHub)</a> durchgeführt.</p>\n'
+        html_technischer_hinweis = '<div custom-style="Fließtext"><p class="fliess">Für die Techniker: Die Abfrage wurde mit <a href="https://github.com/infinite-dao/werkzeuge-woerterbuchnetz-und-andere/tree/main/DWB1#stichwörter-abfragen"><code>Lemmaabfrage_DWB1.py</code> (siehe GitHub)</a> durchgeführt.</p></div>\n'
 
         html_dokument = f"""<!DOCTYPE html>
 <html lang="de-DE" xml:lang="de-DE" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <title>{titel_text}</title>
-</head>
 <style type="text/css" >
-#Wortliste-Tabelle td {{ vertical-align:top; }}
+#Wortliste-Tabelle {{ border-collapse: collapse; margin-top: 1em; margin-bottom: 1em; }}
+#Wortliste-Tabelle th {{ vertical-align: bottom; border-top: 2px solid gray; border-bottom: 2px solid gray; padding: 4px 8px; text-align: left; }}
+#Wortliste-Tabelle td {{ vertical-align: top; border-bottom: 1px dotted gray; padding: 4px 8px; }}
+#Wortliste-Tabelle tfoot td {{ border-top: 2px solid gray; border-bottom: 0 none; padding: 0; }}
 
 #Wortliste-Tabelle td:nth-child(2),
 #Wortliste-Tabelle td:nth-child(4),
-#Wortliste-Tabelle td:nth-child(5) {{ font-size:smaller; }}
+#Wortliste-Tabelle td:nth-child(5) {{ font-size: smaller; }}
 
-a.local {{ text-decoration:none; }}
+.vierspaltig {{
+  -moz-column-count: 4;
+  -webkit-column-count: 4;
+  column-count: 4;
+  -moz-column-gap: 30px;
+  -webkit-column-gap: 30px;
+  column-gap: 30px;
+}}
+.mit-haengendem-einzug p {{
+  margin-left: 2em;
+  text-indent: -2em;
+  margin-top: 0.2em;
+  margin-bottom: 0.2em;
+}}
+.dichter-text p {{
+  line-height: 1.2;
+}}
+
+b.gefunden-hervorheben {{ background-color: #ffffaa; font-weight: bold; }}
+a.local {{ text-decoration: none; }}
+.kapitaelchen {{ font-variant: small-caps; }}
+.betont {{ font-style: italic; }}
+.stark-betont {{ font-weight: bold; }}
+p.fliess {{ text-indent: 0; margin-top: 0.5em; margin-bottom: 0.5em; }}
+p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em; }}
 </style>
-<body style="font-family: Antykwa Torunska, serif; background: white;"><p>{bearbeitungstext_html}</p>
-<p>Im Grimm-Wb. fanden sich {anzahl_verarbeitete_eintraege} Beiträge oder Belege. Diese Tabelle ist nach sprachkundlichen Begriffen <i>Grammatik (Grimm)</i> buchstäblich geordnet, also finden sich Tätigkeitswörter (Verben) beisammen, Eigenschaftswörter (Adjektive) beisammen, Nennwörter (Substantive), als auch Wörter ohne Angabe der Grammatik/Sprachkunst-Begriffe usw..</p>{abkuerzungs_hinweis}<p>Zur Sprachkunst oder Grammatik siehe vor allem <i style="font-variant:small-caps;">Schottel (1663)</i> das ist Justus Georg Schottels Riesenwerk über „<i>Ausführliche Arbeit Von der Teutschen HaubtSprache …</i>“; Bücher 1-2: <a href="https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346534-1">https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346534-1</a>; Bücher 3-5: <a href="https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346535-6">https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346535-6</a></p><table id="Wortliste-Tabelle"><thead><tr><th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Wort</th>{f'<th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Textauszug (gekürzt)</th>' if args.Fundstellen else ''}<th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Grammatik (<i>Grimm</i>) ~ Sprachkunst, Sprachlehre (s. a. <i style="font-variant:small-caps;">Schottel&nbsp;1663</i>)</th><th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Verknüpfungen</th></tr></thead><tbody>
+</head>
+<body style="font-family: Antykwa Torunska, serif; background: white;"><div custom-style="Fließtext"><p class="fliess">{bearbeitungstext_html}</p></div>
+<div custom-style="Einzug erste Zeile"><p class="einzug-erste-zeile">Im Grimm-Wb. fanden sich {anzahl_verarbeitete_eintraege} Beiträge oder Belege. Diese Tabelle ist nach sprachkundlichen Begriffen <span class="betont" custom-style="Betont">Grammatik (Grimm)</span> buchstäblich geordnet, also finden sich Tätigkeitswörter (Verben) beisammen, Eigenschaftswörter (Adjektive) beisammen, Nennwörter (Substantive), als auch Wörter ohne Angabe der Grammatik/Sprachkunst-Begriffe usw..</p></div>{abkuerzungs_hinweis}<div custom-style="Einzug erste Zeile"><p class="einzug-erste-zeile">Zur Sprachkunst oder Grammatik siehe vor allem <span class="kapitaelchen" custom-style="Kapitälchen">Schottel (1663)</span> das ist Justus Georg Schottels Riesenwerk über „<span class="betont" custom-style="Betont">Ausführliche Arbeit Von der Teutschen HaubtSprache …</span>“; Bücher 1-2: <a href="https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346534-1">mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346534-1</a>; Bücher 3-5: <a href="https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346535-6">mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346535-6</a></p></div><table id="Wortliste-Tabelle"><thead><tr><th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Wort</th>{tabellenkopf_fundstelle}<th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Grammatik (<span class="betont" custom-style="Betont">Grimm</span>) ~ Sprachkunst, Sprachlehre (s. a. <span class="kapitaelchen" custom-style="Kapitälchen">Schottel&nbsp;1663</span>)</th><th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Verknüpfungen</th></tr></thead><tbody>
 {chr(10).join(html_zeilen)}
 </tbody><tfoot><tr><td colspan="{4 if args.Fundstellen else 3}" style="border-top:2px solid gray;border-bottom:0 none;"></td>
 </tr></tfoot></table>{html_technischer_hinweis}
@@ -944,15 +1090,98 @@ a.local {{ text-decoration:none; }}
 
                 subprocess.run(cmd_odt, check=False)
 
+        # 4b. Wiki-Ausgabe erzeugen
+        if args.WIKI:
+            if not args.stillschweigend:
+                print(f"{farben.GRUEN}Weiterverarbeitung → WIKI{farben.RESET} ({datei_utf8_wiki})", file=sys.stderr)
+
+            zusatz_wiki = f"; in der Liste wurden folgende Wortverbindungen bewußt entfernt, d.h. ohne „{ohne_text}“." if ohne_text else "."
+            if lemma_text.startswith('…') and lemma_text.endswith('…'):
+                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage ''{lemma_text}'' zu tun haben){zusatz_wiki}"
+            elif lemma_text.startswith('…'):
+                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung ''{lemma_text}'' gemein haben){zusatz_wiki}"
+            elif lemma_text.endswith('…'):
+                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang ''{lemma_text}'' gemein haben){zusatz_wiki}"
+            else:
+                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage ''{lemma_text}'' zu tun haben){zusatz_wiki}"
+
+            vortext_wiki_zeilen = [
+                f"{titel_text} am {untertitel_text}",
+                bearbeitungstext_wiki,
+                f"Im Grimm-Wb. fanden sich {anzahl_verarbeitete_eintraege} Beiträge oder Belege. Diese Tabelle ist nach sprachkundlichen Begriffen ''Grammatik (Grimm)'' buchstäblich geordnet, also finden sich Tätigkeitswörter (Verben) beisammen, Eigenschaftswörter (Adjektive) beisammen, Nennwörter (Substantive), als auch Wörter ohne Angabe der Grammatik/Sprachkunst-Begriffe usw.."
+            ]
+            if args.Fundstellen and abk_datei:
+                vortext_wiki_zeilen.append("Siehe auch das [[#abschnitt-GRIMM_Abkuerzungen|Abkürzungsverzeichnis]].")
+
+            vortext_wiki_zeilen.append("Zur Sprachkunst oder Grammatik siehe vor allem ''Schottel (1663)'' das ist Justus Georg Schottels Riesenwerk über „''Ausführliche Arbeit Von der Teutschen HaubtSprache …''“; Bücher 1-2: https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346534-1; Bücher 3-5: https://mdz-nbn-resolving.de/urn:nbn:de:bvb:12-bsb11346535-6")
+
+            vortext_wiki = "\n\n".join(vortext_wiki_zeilen)
+
+            if args.Fundstellen:
+                tabellen_kopf_wiki = (
+                    '{| class="buchtabelle-punktiert zellinhalte-obig-anordnen spalten-inhalt-3-sehr-klein spalten-inhalt-4-sehr-klein sortable"\n'
+                    '|-\n'
+                    '! Wort\n'
+                    '! Textauszug (gekürzt)\n'
+                    '! style="max-width:160px"| Grammatik (Grimm) ~ Sprachkunst, Sprachlehre (s. a. Schottel 1663)\n'
+                    '! Verknüpfungen'
+                )
+            else:
+                tabellen_kopf_wiki = (
+                    '{| class="buchtabelle-punktiert zellinhalte-obig-anordnen spalten-inhalt-2-sehr-klein spalten-inhalt-3-sehr-klein sortable"\n'
+                    '|-\n'
+                    '! Wort\n'
+                    '! style="max-width:160px"| Grammatik (Grimm) ~ Sprachkunst, Sprachlehre (s. a. Schottel 1663)\n'
+                    '! Verknüpfungen'
+                )
+
+            wiki_zeilen = []
+            for item in verarbeitete_liste:
+                wort_geschlecht = item['Wortdeutung_mit_Grammatik']['wort_mit_geschlechtswort']
+                gram_deutung = item['Wortdeutung_mit_Grammatik']['grammatik_deutung']
+                val = item['value']
+                lab = html_sonderzeichen_als_einzelzeichen(item['label'])
+
+                link_wiki = f"[https://woerterbuchnetz.de/DWB?lemid={val} woerterbuchnetz.de/DWB/{lab}], [https://woerterbuchnetz.de/DWB?lemid={val} woerterbuchnetz.de/DWB?lemid={val}]"
+
+                if args.Fundstellen:
+                    kwic_roh = kwic_fundstellen.get(val, '')
+                    kwic_wiki = formatiere_kwic_fuer_wiki(kwic_roh)
+                    zeile = f"|-\n| {wort_geschlecht}\n| {kwic_wiki}\n| {gram_deutung}\n| {link_wiki}"
+                else:
+                    zeile = f"|-\n| {wort_geschlecht}\n| {gram_deutung}\n| {link_wiki}"
+                wiki_zeilen.append(zeile)
+
+            wiki_tabelle = f"{tabellen_kopf_wiki}\n" + "\n".join(wiki_zeilen) + "\n|}"
+            wiki_technischer_hinweis = "Für die Techniker: Die Abfrage wurde mit [https://github.com/infinite-dao/werkzeuge-woerterbuchnetz-und-andere/tree/main/DWB1#stichwörter-abfragen <code>Lemmaabfrage_DWB1.py</code> (siehe GitHub)] durchgeführt."
+
+            abkuerzungen_anhang_wiki = ""
+            if args.Fundstellen and abk_datei and abkuerzungen_anhang:
+                abkuerzungen_anhang_wiki = html_abkuerzungen_zu_wiki(abkuerzungen_anhang)
+
+            wiki_dokument_teile = [
+                vortext_wiki,
+                wiki_tabelle,
+                wiki_technischer_hinweis
+            ]
+            if abkuerzungen_anhang_wiki:
+                wiki_dokument_teile.append(abkuerzungen_anhang_wiki)
+
+            wiki_dokument = "\n\n".join(wiki_dokument_teile) + "\n"
+
+            with open(datei_utf8_wiki, 'w', encoding='utf-8') as f:
+                f.write(wiki_dokument)
+
         # 5. Einzelabschnitte (Markdown)
         if args.liste_einzelabschnitte:
             if not args.stillschweigend:
                 print(f"{farben.GRUEN}Weiterverarbeitung: Einzelabschnitte{farben.RESET} ({datei_utf8_html_gram_tidy_worttabelle_odt_einzelabschnitte})", file=sys.stderr)
 
-            # Gruppierung direkt in Python
+            # Gruppierung nach Hauptgruppen
             kategorien = {}
             for item in verarbeitete_liste:
-                kat = item['Wortdeutung_mit_Grammatik']['grammatik_deutung'] or "ohne Begriffsangabe der Sprachkunde"
+                hg = item.get('gramHautgruppen', '')
+                kat = ermittle_hauptgruppen_ueberschrift(hg)
                 wort = item['Wortdeutung_mit_Grammatik']['wort_mit_geschlechtswort']
                 kategorien.setdefault(kat, []).append(wort)
 
@@ -990,33 +1219,75 @@ a.local {{ text-decoration:none; }}
                     f.write(md_text)
 
     # Aufräumen nicht benötigter Dateien, falls nicht -b
-    if not args.behalte_Dateien:
-        kurzweilige_dateien = [
-            json_speicher_datei,
-            json_speicher_datei_ueberarbeitet,
-            datei_utf8_text_zwischenablage,
-            datei_utf8_text_zwischenablage_gram,
-            datei_utf8_html_zwischenablage_gram,
-            datei_utf8_html_gram_tidy,
-            datei_utf8_html_gram_tidy_log,
-            datei_diese_wbnetzkwiclink,
-            datei_utf8_html_gram_tidy_worttabelle_odt
-        ]
-        if not (args.HTML or args.ODT or args.Telegrammarkdown or args.liste_einzelabschnitte):
-            kurzweilige_dateien.append(datei_utf8_html_gram_tidy)
+    kurzweilige_dateien = [
+        json_speicher_datei,
+        json_speicher_datei_ueberarbeitet,
+        datei_utf8_text_zwischenablage,
+        datei_utf8_text_zwischenablage_gram,
+        datei_utf8_html_zwischenablage_gram,
+        datei_utf8_html_gram_tidy if not args.HTML else None,
+        datei_utf8_html_gram_tidy_log,
+        datei_diese_wbnetzkwiclink,
+        datei_utf8_html_gram_tidy_worttabelle_odt
+    ]
 
+    if not args.behalte_Dateien:
         for kurzweilige_datei in kurzweilige_dateien:
-            if os.path.exists(kurzweilige_datei):
+            if kurzweilige_datei and os.path.exists(kurzweilige_datei):
                 try:
                     os.remove(kurzweilige_datei)
                 except OSError:
                     pass
 
     if not args.stillschweigend:
-        print(f"{farben.ORANGE}Folgende Dateien sind erstellt worden:{farben.RESET}", file=sys.stderr)
-        for dateipfad in sorted(Path('.').glob(f"{datei_vorfuegung}*")):
-            if dateipfad.is_file():
-                print(f"  {dateipfad.name}", file=sys.stderr)
+        print(f"{farben.ORANGE}Abschluß: Folgende Dateien sind neu erzeugt worden:{farben.RESET}", file=sys.stderr)
+        erzeugte_dateien = [
+            datei_utf8_reiner_text,
+            datei_utf8_reiner_text_gram,
+            datei_utf8_html_gram_tidy if args.HTML else None,
+            datei_utf8_odt_gram if args.ODT else None,
+            datei_utf8_wiki if args.WIKI else None,
+            datei_utf8_html_gram_tidy_markdown_telegram if args.Telegrammarkdown else None,
+            datei_utf8_html_gram_tidy_worttabelle_odt_einzelabschnitte if args.liste_einzelabschnitte else None,
+        ]
+        for f_name in erzeugte_dateien:
+            if f_name and os.path.exists(f_name):
+                print(f"  - {f_name}", file=sys.stderr)
+
+        belassene_alte = []
+        moegliche_zieldateien = [
+            datei_utf8_reiner_text,
+            datei_utf8_reiner_text_gram,
+            datei_utf8_html_gram_tidy,
+            datei_utf8_odt_gram,
+            datei_utf8_wiki,
+            datei_utf8_html_gram_tidy_markdown_telegram,
+            datei_utf8_html_gram_tidy_worttabelle_odt_einzelabschnitte,
+        ]
+        for f_name in moegliche_zieldateien:
+            if f_name not in erzeugte_dateien and os.path.exists(f_name):
+                belassene_alte.append(f_name)
+
+        try:
+            for f_name in os.listdir('.'):
+                if f_name.startswith(datei_vorfuegung):
+                    if f_name not in erzeugte_dateien and f_name not in kurzweilige_dateien and f_name not in belassene_alte:
+                        if os.path.isfile(f_name):
+                            belassene_alte.append(f_name)
+        except Exception:
+            pass
+
+        if belassene_alte:
+            print(f"{farben.ORANGE}Es gibt noch belassene „alte“ Dateien:{farben.RESET}", file=sys.stderr)
+            for f_name in belassene_alte:
+                print(f"  - {f_name}", file=sys.stderr)
+
+        if args.behalte_Dateien:
+            uebrigbelassene = [f for f in kurzweilige_dateien if f and os.path.exists(f)]
+            if uebrigbelassene:
+                print(f"{farben.ORANGE}Übrigbelassene Dateien (Zwischenablagen):{farben.RESET}", file=sys.stderr)
+                for f_name in uebrigbelassene:
+                    print(f"  - {f_name}", file=sys.stderr)
 
 
 if __name__ == '__main__':
