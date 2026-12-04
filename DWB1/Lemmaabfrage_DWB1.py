@@ -570,6 +570,32 @@ def lade_kwic_fundstelle(wbnetzkwiclink, textid):
     return rohtext
 
 
+def deute_grammatik_aus_kwic(kwic_text):
+    """
+    Versucht, aus dem Beginn eines KWIC-Fundstellentextes (nach dem Lemma)
+    eine fehlende Grammatikangabe (Nennwörter 'm.', 'f.', 'n.' sowie Eigenschafts-/Umstandswörter
+    wie 'adj.', 'adv.', 'adj. und adv.') zu extrahieren.
+
+    Gibt die gefundene Grammatik-Kurzbezeichnung (z. B. 'm.', 'f.', 'n.', 'adj.', 'adv.', 'adj. und adv.') zurück oder None.
+    """
+    if not kwic_text:
+        return None
+    m = re.search(
+        r'^[»\s]*(?:[^<]{1,120}?|\(<i>[^<]+</i>\)|<b>[^<]+</b>)*(?:,\s*|\s+)<i>\s*'
+        r'('
+        r'adj\.\s*(?:und|u\.|oder|o\.|,)\s*adv\.|adv\.\s*(?:und|u\.|oder|o\.|,)\s*adj\.|adj\.\s+adv\.|adv\.\s+adj\.|adj\.\?|adv\.\?|adj\.|adv\.'
+        r'|'
+        r'[mfn]\.(?:\s*(?:und|u\.|oder|o\.)\s*[mfn]\.|\s*[mfn]\.|\?)?'
+        r')'
+        r'(?:[\s,;:\?]|\s*</i>)',
+        kwic_text[:180],
+        re.IGNORECASE
+    )
+    if m:
+        return m.group(1).strip()
+    return None
+
+
 def formatiere_kwic_fuer_wiki(kwic_html):
     """Wandelt HTML-formatierte KWIC-Fundstellen in saubere Wikitext-Syntax um (unter Beibehaltung von HTML-Tags für Auszeichnungen)."""
     if not kwic_html:
@@ -834,12 +860,47 @@ Anwendbare Befehlsmöglichkeiten:
             'label': label,
             'value': value,
             'gram': gram,
+            'gram_gedeutet': False,
             'gramHautgruppen': gram_hauptgruppe,
             'Wort': wort_grosz,
             'wort': wort_klein,
             'Wortdeutung_mit_Grammatik': wort_deutung,
             'wort_umlaut_geschrieben': wort_sortier_umlaut
         })
+
+    # Fundstellen laden & nachträgliche Grammatikdeutung bei Nennwörtern (falls -F aktiv)
+    kwic_fundstellen = {}
+    if args.Fundstellen:
+        if not args.stillschweigend:
+            print(f"{farben.GRUEN}Weiterverarbeitung → JSON → Fundstellen & Grammatik-Nachtrag{farben.RESET} ({len(verarbeitete_liste)} Fundstellen)", file=sys.stderr)
+
+        for idx, item in enumerate(verarbeitete_liste, 1):
+            val = item['value']
+            kwic_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{val}/textid/1/wordid/1"
+            kwic_text = lade_kwic_fundstelle(kwic_url, textid=1)
+            kwic_fundstellen[val] = kwic_text
+
+            if not item['gram']:
+                gram_gedeutet = deute_grammatik_aus_kwic(kwic_text)
+                if gram_gedeutet:
+                    item['gram'] = gram_gedeutet
+                    item['gram_gedeutet'] = True
+                    label = item['label']
+                    wort_grosz = bereite_wort_auf(label, capitalize=True)
+                    wort_klein = bereite_wort_auf(label, capitalize=False)
+                    wort_deutung = grammatik_dem_wort_anhaengen(gram_gedeutet, wort_klein, wort_grosz)
+                    item['Wort'] = wort_grosz
+                    item['wort'] = wort_klein
+                    item['Wortdeutung_mit_Grammatik'] = wort_deutung
+                    item['gramHautgruppen'] = grammatik_in_hauptgruppen(gram_gedeutet, wort_grosz)
+
+            if not args.stillschweigend:
+                if idx % 100 == 0:
+                    sys.stderr.write(f". {idx:04d}\n")
+                    sys.stderr.flush()
+                else:
+                    sys.stderr.write("." if idx < len(verarbeitete_liste) else ".\n")
+                    sys.stderr.flush()
 
     # Sortierung: nach Hauptgruppe, dann alphabetisch nach Umlaut-Ausschreibung, dann Artikelform
     verarbeitete_liste.sort(key=lambda x: (
@@ -922,31 +983,15 @@ Anwendbare Befehlsmöglichkeiten:
         else:
             bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> zu tun haben){zusatz_html}"
 
-        # Fundstellen laden, falls -F aktiv
-        kwic_fundstellen = {}
-        if args.Fundstellen:
-            if not args.stillschweigend:
-                print(f"{farben.GRUEN}Weiterverarbeitung → JSON → HTML{farben.RESET} ({len(verarbeitete_liste)} Fundstellen)", file=sys.stderr)
-
-            for idx, item in enumerate(verarbeitete_liste, 1):
-                val = item['value']
-                kwic_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{val}/textid/1/wordid/1"
-                kwic_text = lade_kwic_fundstelle(kwic_url, textid=1)
-                kwic_fundstellen[val] = kwic_text
-
-                if not args.stillschweigend:
-                    if idx % 100 == 0:
-                        sys.stderr.write(f". {idx:04d}\n")
-                        sys.stderr.flush()
-                    else:
-                        sys.stderr.write("." if idx < len(verarbeitete_liste) else ".\n")
-                        sys.stderr.flush()
-
         # HTML-Tabellenzeilen
         html_zeilen = []
         for item in verarbeitete_liste:
             wort_geschlecht = item['Wortdeutung_mit_Grammatik']['wort_mit_geschlechtswort']
             gram_deutung = item['Wortdeutung_mit_Grammatik']['grammatik_deutung']
+            if item.get('gram_gedeutet'):
+                gram_deutung_spalte = f"{gram_deutung} <!-- nachträglich aus Textauszug hinzugedeutet ggf. bitte prüfen -->"
+            else:
+                gram_deutung_spalte = gram_deutung
             val = item['value']
             lab = item['label']
 
@@ -955,7 +1000,7 @@ Anwendbare Befehlsmöglichkeiten:
                 fundstelle_spalte = f"<td>{kwic_fundstellen.get(val, '')}</td>"
 
             link_html = f'<small><a href="https://woerterbuchnetz.de/DWB?lemid={val}">woerterbuchnetz.de/DWB/{lab}</a>, <a href="https://woerterbuchnetz.de/DWB?lemid={val}">woerterbuchnetz.de/DWB?lemid={val}</a></small>'
-            zeile_html = f"<tr><td>{wort_geschlecht}</td>{fundstelle_spalte}<td>{gram_deutung}</td><td>{link_html}</td></tr>"
+            zeile_html = f"<tr><td>{wort_geschlecht}</td>{fundstelle_spalte}<td>{gram_deutung_spalte}</td><td>{link_html}</td></tr>"
             html_zeilen.append(zeile_html)
 
         tabellenkopf_fundstelle = '<th style="vertical-align:bottom;border-top:2px solid gray;border-bottom:2px solid gray;">Textauszug (gekürzt)</th>' if args.Fundstellen else ""
@@ -1139,6 +1184,10 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
             for item in verarbeitete_liste:
                 wort_geschlecht = item['Wortdeutung_mit_Grammatik']['wort_mit_geschlechtswort']
                 gram_deutung = item['Wortdeutung_mit_Grammatik']['grammatik_deutung']
+                if item.get('gram_gedeutet'):
+                    gram_deutung_spalte = f"{gram_deutung} <!-- nachträglich aus Textauszug hinzugedeutet ggf. bitte prüfen -->"
+                else:
+                    gram_deutung_spalte = gram_deutung
                 val = item['value']
                 lab = html_sonderzeichen_als_einzelzeichen(item['label'])
 
@@ -1147,9 +1196,9 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
                 if args.Fundstellen:
                     kwic_roh = kwic_fundstellen.get(val, '')
                     kwic_wiki = formatiere_kwic_fuer_wiki(kwic_roh)
-                    zeile = f"|-\n| {wort_geschlecht}\n| {kwic_wiki}\n| {gram_deutung}\n| {link_wiki}"
+                    zeile = f"|-\n| {wort_geschlecht}\n| {kwic_wiki}\n| {gram_deutung_spalte}\n| {link_wiki}"
                 else:
-                    zeile = f"|-\n| {wort_geschlecht}\n| {gram_deutung}\n| {link_wiki}"
+                    zeile = f"|-\n| {wort_geschlecht}\n| {gram_deutung_spalte}\n| {link_wiki}"
                 wiki_zeilen.append(zeile)
 
             wiki_tabelle = f"{tabellen_kopf_wiki}\n" + "\n".join(wiki_zeilen) + "\n|}"
