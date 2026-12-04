@@ -649,8 +649,8 @@ class SuchpufferDWB1:
                 """, (str(formid), str(textid), str(wordid)))
                 row = cur.fetchone()
                 if not row and textid:
-                    # Fallback nur zulassen, wenn wordid '1' oder '0' ist
-                    if str(wordid) in ('1', '0', ''):
+                    # Fallback nur zulassen, wenn wordid '1' oder '0' ist und textid nicht '1'
+                    if str(wordid) in ('1', '0', '') and str(textid) not in ('1', '0'):
                         cur.execute("""
                             SELECT rohtext_html, hit_count, kwic_url FROM kwic_puffer
                             WHERE (formid = ? OR ? = '0' OR ? = '') AND textid = ?
@@ -661,7 +661,7 @@ class SuchpufferDWB1:
                     rohtext_html, hit_count = row[0], row[1]
                     kwic_url = row[2] if len(row) > 2 else ''
                     if ist_vermurkster_kwic_text(rohtext_html):
-                        cur.execute("DELETE FROM kwic_puffer WHERE textid = ?;", (str(textid),))
+                        cur.execute("DELETE FROM kwic_puffer WHERE textid = ? AND formid = ?;", (str(textid), str(formid)))
                         self.verbindung.commit()
                         self.session_fehlschlaege += 1
                         self._inkrementiere_statistik_gesperrt('fehlschlaege_gesamt', 1)
@@ -888,6 +888,8 @@ def ist_vermurkster_kwic_text(text):
     plain = plain.replace('»', '').replace('«', '').replace('…', '').strip()
     if not plain:
         return True
+    if "A. B. C. D. E. F. G. H. I. J. K." in plain:
+        return True
 
     # 1. Prüfe auf fehlende Leerzeichen nach Satzzeichen (z. B. '.einarmes', ',diebchen', '311.schmeichelnd')
     fused = re.findall(r'[a-zA-ZäöüÄÖÜß0-9][.,;:!?][a-zA-ZäöüÄÖÜß]{2,}', plain)
@@ -910,7 +912,7 @@ def formatiere_kwic_token_liste(token_liste, target_textid):
         return ""
     ergebnis_teile = []
     hervorgehoben = False
-    for eintrag in token_liste:
+    for idx, eintrag in enumerate(token_liste):
         w_textid = str(eintrag.get('textid', ''))
         raw_word = eintrag.get('word', '')
         word = html_sonderzeichen_als_einzelzeichen(raw_word)
@@ -921,16 +923,23 @@ def formatiere_kwic_token_liste(token_liste, target_textid):
         if w_textid == str(target_textid):
             wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
             hervorgehoben = True
+        elif str(target_textid) in ('1', '0') and not hervorgehoben and (elementtype == 'lemma' or idx == 0):
+            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
+            hervorgehoben = True
         elif typeset == 'caps' or elementtype in ('authorprose', 'authorverse', 'author'):
             if charposition == 'super':
                 wort_formatiert = f'<span class="kapitaelchen" custom-style="Kapitälchen"><sup>{word}</sup></span>'
             else:
                 wort_formatiert = f'<span class="kapitaelchen" custom-style="Kapitälchen">{word}</span>'
+            if str(target_textid) in ('1', '0') and not hervorgehoben:
+                hervorgehoben = True
         elif typeset == 'italics':
             if charposition == 'super':
                 wort_formatiert = f'<i><sup>{word}</sup></i>'
             else:
                 wort_formatiert = f'<i>{word}</i>'
+            if str(target_textid) in ('1', '0') and not hervorgehoben:
+                hervorgehoben = True
         else:
             if charposition == 'super':
                 wort_formatiert = f'<sup>{word}</sup>'
@@ -941,7 +950,7 @@ def formatiere_kwic_token_liste(token_liste, target_textid):
 
         ergebnis_teile.append(wort_formatiert)
 
-    if not hervorgehoben:
+    if not hervorgehoben and str(target_textid) not in ('1', '0'):
         return ""
 
     rohtext = "".join(ergebnis_teile)
@@ -1176,6 +1185,33 @@ def baue_kwic_felder_zuordnung(allquery_daten):
             kwic_map[(str(fid), str(tid))] = kwic_url
             kwic_map[str(tid)] = kwic_url
     return kwic_map
+
+
+def deute_grammatik_aus_kwic(kwic_text):
+    """
+    Versucht, aus dem Beginn eines KWIC-Fundstellentextes (nach dem Lemma)
+    eine fehlende Grammatikangabe (Nennwörter 'm.', 'f.', 'n.' sowie Eigenschafts-/Umstandswörter
+    wie 'adj.', 'adv.', 'adj. und adv.') zu extrahieren.
+
+    Gibt die gefundene Grammatik-Kurzbezeichnung (z. B. 'm.', 'f.', 'n.', 'adj.', 'adv.', 'adj. und adv.') zurück oder None.
+    """
+    if not kwic_text:
+        return None
+    snippet = kwic_text[:200].lstrip('» \t\r\n')
+    for m in re.finditer(r'<(?:i|em)[^>]*>\s*([^<]+?)\s*</(?:i|em)>', snippet, re.IGNORECASE):
+        inhalt = m.group(1).strip()
+        m_gram = re.match(
+            r'^(adj\.\s*(?:und|u\.|oder|o\.|,)\s*adv\.|adv\.\s*(?:und|u\.|oder|o\.|,)\s*adj\.|adj\.\s+adv\.|adv\.\s+adj\.|adj\.\?|adv\.\?|adj\.|adv\.|[mfn]\.(?:\s*(?:und|u\.|oder|o\.)\s*[mfn]\.|\s*[mfn]\.|\?)?)'
+            r'(?:[\s,;:\?]|$)',
+            inhalt,
+            re.IGNORECASE
+        )
+        if m_gram:
+            praefix = snippet[:m.start()].strip()
+            praefix_rein = re.sub(r'<[^>]+>', '', praefix).strip()
+            if len(praefix_rein) <= 120:
+                return m_gram.group(1).strip()
+    return None
 
 
 def formatiere_kwic_fuer_wiki(kwic_html):
@@ -1655,6 +1691,7 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
         verarbeitete_liste.append({
             'lemma': lemma,
             'gram': gram,
+            'gram_gedeutet': False,
             'wbnetzid': wbnetzid,
             'textid': textid,
             'match': match,
@@ -1708,6 +1745,18 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
                 gesehene_paare.add(paar)
                 eindeutige_aufgaben.append(paar)
 
+        # Aufgaben für Grammatik-Nachtrag aus dem Artikelanfang (textid=1, wordid=1) ermitteln
+        eindeutige_anfang_aufgaben = {}
+        for item in verarbeitete_liste:
+            if not item['gram'] and item.get('wbnetzid'):
+                lemid = item['wbnetzid']
+                if lemid not in eindeutige_anfang_aufgaben:
+                    anfang_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{lemid}/textid/1/wordid/1"
+                    eindeutige_anfang_aufgaben[lemid] = (anfang_url, '1')
+                    if (anfang_url, '1') not in gesehene_paare:
+                        gesehene_paare.add((anfang_url, '1'))
+                        eindeutige_aufgaben.append((anfang_url, '1'))
+
         with open(datei_diese_wbnetzkwiclink, 'w', encoding='utf-8') as f_kwic_links:
             for item in verarbeitete_liste:
                 f_kwic_links.write(f"{item['wbnetzkwiclink']}\n")
@@ -1752,6 +1801,35 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
                     else:
                         sys.stderr.write("." if idx < anzahl_aufgaben else ".\n")
                         sys.stderr.flush()
+
+        # Nachträgliche Grammatikdeutung anhand des Artikelanfangs
+        gram_nachtrag_erfolgt = False
+        for lemid, (anfang_url, tid) in eindeutige_anfang_aufgaben.items():
+            anfang_text = kwic_fundstellen.get((anfang_url, tid), "")
+            gram_gedeutet = deute_grammatik_aus_kwic(anfang_text)
+            if gram_gedeutet:
+                for item in verarbeitete_liste:
+                    if item.get('wbnetzid') == lemid and not item['gram']:
+                        item['gram'] = gram_gedeutet
+                        item['gram_gedeutet'] = True
+                        lemma = item['lemma']
+                        wort_grosz = bereite_wort_auf(lemma, capitalize=True)
+                        wort_klein = bereite_wort_auf(lemma, capitalize=False)
+                        wort_deutung = grammatik_dem_wort_anhaengen(gram_gedeutet, wort_klein, wort_grosz)
+                        item['Wort'] = wort_grosz
+                        item['wort'] = wort_klein
+                        item['Wortdeutung_mit_Grammatik'] = wort_deutung
+                        item['gramHautgruppen'] = grammatik_in_hauptgruppen(gram_gedeutet, wort_grosz)
+                        gram_nachtrag_erfolgt = True
+
+        if gram_nachtrag_erfolgt:
+            verarbeitete_liste.sort(key=lambda x: (
+                x['gramHautgruppen'],
+                x['wort_umlaut_geschrieben'],
+                x['Wortdeutung_mit_Grammatik']['geschlechtswort_vorm_wort']
+            ))
+            with open(json_speicher_datei_ueberarbeitet, 'w', encoding='utf-8') as f:
+                json.dump(verarbeitete_liste, f, ensure_ascii=False, indent=2)
 
         if not args.stillschweigend:
             modus_text = f"zeitgleich mit bis zu {max_arbeiter} Arbeitsläufen" if zeitgleich_aktiv else "nacheinander"
@@ -1922,6 +2000,10 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
         for item in verarbeitete_liste:
             wort_geschlecht = item['Wortdeutung_mit_Grammatik']['wort_mit_geschlechtswort']
             gram_deutung = item['Wortdeutung_mit_Grammatik']['grammatik_deutung']
+            if item.get('gram_gedeutet'):
+                gram_deutung_spalte = f"{gram_deutung} <!-- nachträglich aus Textauszug hinzugedeutet ggf. bitte prüfen -->"
+            else:
+                gram_deutung_spalte = gram_deutung
             wert_lemid = item['wbnetzid']
             lab = item['lemma']
             wert_textid = item['textid']
@@ -1935,7 +2017,7 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
             verknuepfung_textbeleg = f'<a href="{wb_verknuepfung}">woerterbuchnetz.de/DWB?lemid={wert_lemid}&amp;textid={wert_textid}</a>'
             html_verknuepfung = f"<small>{verknuepfung_lemma}, {verknuepfung_textbeleg}</small>"
 
-            zeile_html = f"<tr><td>{wort_geschlecht}</td>{spalte_fundstelle}<td>{gram_deutung}</td><td>{html_verknuepfung}</td></tr>"
+            zeile_html = f"<tr><td>{wort_geschlecht}</td>{spalte_fundstelle}<td>{gram_deutung_spalte}</td><td>{html_verknuepfung}</td></tr>"
             html_zeilen.append(zeile_html)
 
         abkuerzungs_hinweis = ""
@@ -2174,6 +2256,10 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
             for item in verarbeitete_liste:
                 wort_geschlecht = item['Wortdeutung_mit_Grammatik']['wort_mit_geschlechtswort']
                 gram_deutung = item['Wortdeutung_mit_Grammatik']['grammatik_deutung']
+                if item.get('gram_gedeutet'):
+                    gram_deutung_spalte = f"{gram_deutung} <!-- nachträglich aus Textauszug hinzugedeutet ggf. bitte prüfen -->"
+                else:
+                    gram_deutung_spalte = gram_deutung
                 wert_lemid = item['wbnetzid']
                 lab = item['lemma']
                 wert_textid = item['textid']
@@ -2187,7 +2273,7 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
                 verknuepfung_textbeleg = f"[{wb_verknuepfung} woerterbuchnetz.de/DWB?lemid={wert_lemid}&textid={wert_textid}]"
                 link_wiki = f"{verknuepfung_lemma}, {verknuepfung_textbeleg}"
 
-                zeile = f"|-\n| {wort_geschlecht}\n| {fundstelle_wiki}\n| {gram_deutung}\n| {link_wiki}"
+                zeile = f"|-\n| {wort_geschlecht}\n| {fundstelle_wiki}\n| {gram_deutung_spalte}\n| {link_wiki}"
                 wiki_zeilen.append(zeile)
 
             wiki_tabelle = f"{tabellen_kopf_wiki}\n" + "\n".join(wiki_zeilen) + "\n|}"

@@ -12,13 +12,19 @@ import sys
 import os
 import re
 import json
+import hashlib
+import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import argparse
 import datetime
 import html
 import shutil
 import subprocess
+import time
 import urllib.request
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 
@@ -69,24 +75,30 @@ def ermittle_altes_monatsdatum(jetzt=None):
     return monatsdaten.get(monat, f"{tag}. {monat}. {jahr}")
 
 
+# Zuordnungstabelle: Private Unicode-Zeichen (PUA / MUFI aus woerterbuchnetz)
+# zu standardkonformen kombinierenden Unicode-Zeichen (Weg 2: Mittelweg)
+PUA_KOMBINIEREND_ERSATZ = {
+    '\ue433': 'a\u0364',  # a mit übergestelltem e (aͤ)
+    '\ue438': 'o\u0364',  # o mit übergestelltem e (oͤ)
+    '\ue440': 'u\u0364',  # u mit übergestelltem e (uͤ)
+    '\ue0c4': 'A\u0364',  # A mit übergestelltem e (Aͤ)
+    '\ue0d6': 'O\u0364',  # O mit übergestelltem e (Oͤ)
+    '\ue0dc': 'U\u0364',  # U mit übergestelltem e (Uͤ)
+    '\ue560': 'u\u0366',  # u mit übergestelltem o (uͦ)
+    '\ue0ad': 'U\u0366',  # U mit übergestelltem o (Uͦ)
+    '\ue998': 's\u0305',  # s mit Kürzungsstrich / Makron (s̅)
+}
+
+
 def html_sonderzeichen_als_einzelzeichen(w):
-    """Wandelt hexadezimale HTML-Umlaut- und Sonderzeichen-Entities in echte UTF-8-Zeichen um."""
+    """Wandelt hexadezimale HTML-Umlaut- und Sonderzeichen-Entities in echte UTF-8-Zeichen um und ersetzt PUA-Zeichen durch kombinierende Unicode-Zeichen."""
     if not w:
         return ""
-    ersetzungen = [
-        (re.compile(r'&#x00e4;|&#X00E4;|&auml;|&#228;', re.IGNORECASE), 'ä'),
-        (re.compile(r'&#x00c4;|&#X00C4;|&Auml;|&#196;', re.IGNORECASE), 'Ä'),
-        (re.compile(r'&#x00f6;|&#X00F6;|&ouml;|&#246;', re.IGNORECASE), 'ö'),
-        (re.compile(r'&#x00d6;|&#X00D6;|&Ouml;|&#214;', re.IGNORECASE), 'Ö'),
-        (re.compile(r'&#x00fc;|&#X00FC;|&uuml;|&#252;', re.IGNORECASE), 'ü'),
-        (re.compile(r'&#x00dc;|&#X00DC;|&Uuml;|&#220;', re.IGNORECASE), 'Ü'),
-        (re.compile(r'&#x00fa;|&#X00FA;|&uacute;|&#250;', re.IGNORECASE), 'ú'),
-        (re.compile(r'&#x00da;|&#X00DA;|&Uacute;|&#218;', re.IGNORECASE), 'Ú'),
-    ]
-    ergebnis = str(w)
-    for muster, ersatz in ersetzungen:
-        ergebnis = muster.sub(ersatz, ergebnis)
-    return ergebnis
+    import html as _html
+    text = _html.unescape(str(w))
+    for pua_char, kombi_char in PUA_KOMBINIEREND_ERSATZ.items():
+        text = text.replace(pua_char, kombi_char)
+    return text
 
 def html_sonderzeichen_umlaute_ausgeschrieben(w):
     """Ersetzt Umlaute und Sonderzeichen für eine einheitliche Sortierung."""
@@ -514,43 +526,397 @@ def erstelle_ohne_filter(ohne_str):
     return ohne_text, ohne_regex, ohne_regex_xml
 
 
-def lade_kwic_fundstelle(wbnetzkwiclink, textid):
-    """Lädt den KWIC-Fundstellentext aus der API und formatiert ihn mit HTML-Tags."""
-    try:
-        req = urllib.request.Request(wbnetzkwiclink, headers={'User-Agent': 'Mozilla/5.0 (Lemmaabfrage_DWB1)'})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-    except Exception as e:
-        return f"[Fehler beim Laden der Fundstelle: {e}]"
+def ermittle_standard_suchpuffer_pfad():
+    """Ermittelt den Standardpfad für den SQLite-Suchpuffer nach XDG-Spezifikation."""
+    xdg_cache = os.environ.get("XDG_CACHE_HOME")
+    if xdg_cache:
+        basis = Path(xdg_cache)
+    else:
+        basis = Path.home() / ".cache"
+    return basis / "woerterbuchnetz" / "dwb1_suchpuffer.sqlite"
 
+
+class SuchpufferDWB1:
+    """
+    Zentraler SQLite-Suchpuffer zur persistenten Zwischenspeicherung von
+    Wörterbuch- und KWIC-Fundstellenabfragen.
+    """
+    def __init__(self, db_pfad=None, aktiv=True, max_eintraege=10000, max_groesse_mb=100, max_alter_tage=180):
+        self.aktiv = aktiv
+        self.max_eintraege = max_eintraege
+        self.max_groesse_mb = max_groesse_mb
+        self.max_alter_tage = max_alter_tage
+        self.session_treffer = 0
+        self.session_fehlschlaege = 0
+        self._sperre = threading.Lock()
+
+        if db_pfad:
+            self.db_pfad = Path(db_pfad).expanduser()
+        else:
+            self.db_pfad = ermittle_standard_suchpuffer_pfad()
+
+        self.verbindung = None
+        if self.aktiv:
+            self._initialisiere_datenbank()
+
+    def _initialisiere_datenbank(self):
+        with self._sperre:
+            try:
+                self.db_pfad.parent.mkdir(parents=True, exist_ok=True)
+                self.verbindung = sqlite3.connect(str(self.db_pfad), timeout=15.0, check_same_thread=False)
+                cur = self.verbindung.cursor()
+                cur.execute("PRAGMA journal_mode = WAL;")
+                cur.execute("PRAGMA synchronous = NORMAL;")
+                cur.execute("PRAGMA auto_vacuum = INCREMENTAL;")
+                cur.execute("PRAGMA temp_store = MEMORY;")
+
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS kwic_puffer (
+                        formid TEXT NOT NULL,
+                        textid TEXT NOT NULL,
+                        wordid TEXT NOT NULL,
+                        kwic_url TEXT,
+                        rohtext_html TEXT NOT NULL,
+                        hit_count INTEGER DEFAULT 1,
+                        last_accessed TIMESTAMP,
+                        created_at TIMESTAMP,
+                        PRIMARY KEY (formid, textid, wordid)
+                    );
+                """)
+                cur.execute("CREATE INDEX IF NOT EXISTS idx_kwic_last_accessed ON kwic_puffer (last_accessed);")
+
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS puffer_statistik (
+                        schluessel TEXT PRIMARY KEY,
+                        wert INTEGER DEFAULT 0
+                    );
+                """)
+                self.verbindung.commit()
+                self._bereinige_puffer_gesperrt()
+            except Exception:
+                self.aktiv = False
+                self.verbindung = None
+
+    def _inkrementiere_statistik_gesperrt(self, schluessel, anzahl=1):
+        if not self.verbindung or not self.aktiv:
+            return
+        try:
+            cur = self.verbindung.cursor()
+            cur.execute("""
+                INSERT INTO puffer_statistik (schluessel, wert)
+                VALUES (?, ?)
+                ON CONFLICT(schluessel) DO UPDATE SET wert = wert + excluded.wert;
+            """, (schluessel, anzahl))
+            self.verbindung.commit()
+        except Exception:
+            pass
+
+    def hole_kwic(self, formid, textid, wordid):
+        if not self.aktiv:
+            return None
+        with self._sperre:
+            if not self.verbindung:
+                return None
+            try:
+                cur = self.verbindung.cursor()
+                cur.execute("""
+                    SELECT rohtext_html, hit_count, kwic_url FROM kwic_puffer
+                    WHERE formid = ? AND textid = ? AND wordid = ?;
+                """, (str(formid), str(textid), str(wordid)))
+                row = cur.fetchone()
+                if not row and textid:
+                    # Fallback nur zulassen, wenn wordid '1' oder '0' ist und textid nicht '1'
+                    if str(wordid) in ('1', '0', '') and str(textid) not in ('1', '0'):
+                        cur.execute("""
+                            SELECT rohtext_html, hit_count, kwic_url FROM kwic_puffer
+                            WHERE (formid = ? OR ? = '0' OR ? = '') AND textid = ?
+                            ORDER BY last_accessed DESC LIMIT 1;
+                        """, (str(formid), str(formid), str(formid), str(textid)))
+                        row = cur.fetchone()
+                if row:
+                    rohtext_html, hit_count = row[0], row[1]
+                    kwic_url = row[2] if len(row) > 2 else ''
+                    if ist_vermurkster_kwic_text(rohtext_html):
+                        cur.execute("DELETE FROM kwic_puffer WHERE textid = ? AND formid = ?;", (str(textid), str(formid)))
+                        self.verbindung.commit()
+                        self.session_fehlschlaege += 1
+                        self._inkrementiere_statistik_gesperrt('fehlschlaege_gesamt', 1)
+                        return None
+
+                    # Falls ein unformatierter Eintrag aus der Open-API vorliegt,
+                    # aber reiche PSS-Abfragen möglich sind: neu laden
+                    if kwic_url and '/open-api/' in kwic_url and ('<i>' not in rohtext_html and 'kapitaelchen' not in rohtext_html and 'small-caps' not in rohtext_html):
+                        return None
+
+                    # Normalisierung von alten Kapitälchen-Stilen
+                    rohtext_html = re.sub(r'<span\s+style="font-variant:\s*small-caps;?"\s*>', '<span class="kapitaelchen" custom-style="Kapitälchen">', rohtext_html)
+                    rohtext_html = rohtext_html.replace('</span><span class="kapitaelchen" custom-style="Kapitälchen">', '')
+
+                    jetzt_iso = datetime.datetime.now().isoformat()
+                    cur.execute("""
+                        UPDATE kwic_puffer
+                        SET last_accessed = ?, hit_count = hit_count + 1
+                        WHERE textid = ?;
+                    """, (jetzt_iso, str(textid)))
+                    self.verbindung.commit()
+                    self.session_treffer += 1
+                    self._inkrementiere_statistik_gesperrt('treffer_gesamt', 1)
+                    return rohtext_html
+                else:
+                    self.session_fehlschlaege += 1
+                    self._inkrementiere_statistik_gesperrt('fehlschlaege_gesamt', 1)
+                    return None
+            except Exception:
+                return None
+
+    def speichere_kwic(self, formid, textid, wordid, kwic_url, rohtext_html):
+        if not self.aktiv or ist_vermurkster_kwic_text(rohtext_html):
+            return
+        with self._sperre:
+            if not self.verbindung:
+                return
+            try:
+                jetzt_iso = datetime.datetime.now().isoformat()
+                cur = self.verbindung.cursor()
+                cur.execute("""
+                    INSERT INTO kwic_puffer (formid, textid, wordid, kwic_url, rohtext_html, hit_count, last_accessed, created_at)
+                    VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                    ON CONFLICT(formid, textid, wordid) DO UPDATE SET
+                        rohtext_html = excluded.rohtext_html,
+                        kwic_url = excluded.kwic_url,
+                        last_accessed = excluded.last_accessed;
+                """, (str(formid), str(textid), str(wordid), str(kwic_url), str(rohtext_html), jetzt_iso, jetzt_iso))
+                self.verbindung.commit()
+            except Exception:
+                pass
+
+    def _bereinige_puffer_gesperrt(self):
+        if not self.verbindung or not self.aktiv:
+            return
+        try:
+            cur = self.verbindung.cursor()
+            grenz_datum = (datetime.datetime.now() - datetime.timedelta(days=self.max_alter_tage)).isoformat()
+            cur.execute("DELETE FROM kwic_puffer WHERE last_accessed < ?;", (grenz_datum,))
+
+            # Beschädigte / vermurkst gespeicherte Einträge bereinigen
+            cur.execute("SELECT rowid, rohtext_html FROM kwic_puffer;")
+            alle_zeilen = cur.fetchall()
+            zu_loeschende_rowids = [row[0] for row in alle_zeilen if ist_vermurkster_kwic_text(row[1])]
+            if zu_loeschende_rowids:
+                cur.executemany("DELETE FROM kwic_puffer WHERE rowid = ?;", [(rid,) for rid in zu_loeschende_rowids])
+
+            cur.execute("SELECT COUNT(*) FROM kwic_puffer;")
+            anzahl = cur.fetchone()[0]
+
+            dateigroesse_mb = 0.0
+            if self.db_pfad.exists():
+                dateigroesse_mb = self.db_pfad.stat().st_size / (1024 * 1024)
+
+            muss_bereinigen = (anzahl > self.max_eintraege) or (dateigroesse_mb > self.max_groesse_mb)
+            if muss_bereinigen and anzahl > 0:
+                anzahl_zu_loeschen = max(int(anzahl * 0.20), anzahl - int(self.max_eintraege * 0.80))
+                if anzahl_zu_loeschen > 0:
+                    cur.execute("""
+                        DELETE FROM kwic_puffer
+                        WHERE rowid IN (
+                            SELECT rowid FROM kwic_puffer
+                            ORDER BY last_accessed ASC
+                            LIMIT ?
+                        );
+                    """, (anzahl_zu_loeschen,))
+
+            self.verbindung.commit()
+            if muss_bereinigen:
+                cur.execute("PRAGMA incremental_vacuum;")
+                self.verbindung.commit()
+        except Exception:
+            pass
+
+    def bereinige_puffer(self):
+        """Entfernt alte Einträge (TTL > 180 Tage) oder führt LRU-Bereinigung durch."""
+        with self._sperre:
+            self._bereinige_puffer_gesperrt()
+
+    def leere_puffer(self):
+        """Löscht alle Einträge aus dem Puffer und setzt die Statistiken zurück."""
+        with self._sperre:
+            if not self.verbindung:
+                if self.db_pfad.exists():
+                    self.verbindung = sqlite3.connect(str(self.db_pfad), check_same_thread=False)
+                else:
+                    return True
+            try:
+                cur = self.verbindung.cursor()
+                cur.execute("DELETE FROM kwic_puffer;")
+                cur.execute("DELETE FROM puffer_statistik;")
+                self.verbindung.commit()
+                cur.execute("VACUUM;")
+                self.verbindung.commit()
+                return True
+            except Exception:
+                return False
+
+    def ermittle_info(self):
+        """Ermittelt verdichtete Informationen und Nutzungsstatistiken des Suchpuffers."""
+        with self._sperre:
+            if not self.db_pfad.exists():
+                return {
+                    'existiert': False,
+                    'db_pfad': str(self.db_pfad),
+                    'anzahl_eintraege': 0,
+                    'dateigroesse_mb': 0.0,
+                    'dateigroesse_bytes': 0,
+                    'treffer_gesamt': 0,
+                    'fehlschlaege_gesamt': 0,
+                    'anfragen_gesamt': 0,
+                    'trefferquote': 0.0,
+                    'max_eintraege': self.max_eintraege,
+                    'max_groesse_mb': self.max_groesse_mb,
+                    'max_alter_tage': self.max_alter_tage
+                }
+
+            conn = self.verbindung
+            soll_schliessen = False
+            if not conn:
+                conn = sqlite3.connect(str(self.db_pfad), check_same_thread=False)
+                soll_schliessen = True
+
+            try:
+                cur = conn.cursor()
+                cur.execute("SELECT COUNT(*) FROM kwic_puffer;")
+                anzahl = cur.fetchone()[0]
+
+                cur.execute("SELECT MIN(created_at), MAX(last_accessed) FROM kwic_puffer;")
+                row_zeit = cur.fetchone()
+                aeltester = row_zeit[0] if row_zeit else None
+                neuester = row_zeit[1] if row_zeit else None
+
+                stats = {}
+                try:
+                    cur.execute("SELECT schluessel, wert FROM puffer_statistik;")
+                    for k, v in cur.fetchall():
+                        stats[k] = v
+                except Exception:
+                    pass
+
+                treffer = stats.get('treffer_gesamt', 0)
+                fehlschlaege = stats.get('fehlschlaege_gesamt', 0)
+                anfragen = treffer + fehlschlaege
+                quote = (treffer / anfragen * 100.0) if anfragen > 0 else 0.0
+
+                groesse_bytes = self.db_pfad.stat().st_size
+                groesse_mb = groesse_bytes / (1024 * 1024)
+
+                return {
+                    'existiert': True,
+                    'db_pfad': str(self.db_pfad),
+                    'anzahl_eintraege': anzahl,
+                    'dateigroesse_mb': groesse_mb,
+                    'dateigroesse_bytes': groesse_bytes,
+                    'treffer_gesamt': treffer,
+                    'fehlschlaege_gesamt': fehlschlaege,
+                    'anfragen_gesamt': anfragen,
+                    'trefferquote': quote,
+                    'aeltester_eintrag': aeltester,
+                    'neuester_eintrag': neuester,
+                    'max_eintraege': self.max_eintraege,
+                    'max_groesse_mb': self.max_groesse_mb,
+                    'max_alter_tage': self.max_alter_tage
+                }
+            finally:
+                if soll_schliessen:
+                    conn.close()
+
+    def schliessen(self):
+        with self._sperre:
+            if self.verbindung:
+                try:
+                    self._bereinige_puffer_gesperrt()
+                    self.verbindung.close()
+                except Exception:
+                    pass
+                self.verbindung = None
+
+
+def hole_datenschnittstelle_json(url, max_versuche=3, timeout=30):
+    """Ruft die JSON-Datenquelle als Handlungsnutzer (user-agent) ab und gibt das erteilte JSON-Ergebnis zurück."""
+    headers = {'User-Agent': 'Mozilla/5.0 (Lemmaabfrage_DWB1)'}
+    for versuch in range(1, max_versuche + 1):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                daten_text = resp.read().decode('utf-8')
+                return json.loads(daten_text)
+        except Exception as e:
+            if versuch == max_versuche:
+                raise e
+            time.sleep(0.5 * versuch)
+
+
+def ist_vermurkster_kwic_text(text):
+    """Prüft, ob ein KWIC-Text beschädigt ist (z. B. fehlende Leerzeichen, zusammengeschobene Wörter)."""
+    if not text or not isinstance(text, str):
+        return True
+    if text.startswith("[Fehler") or text.startswith("[Keine"):
+        return False
+    # Bereinige HTML-Tags
+    plain = re.sub(r'<[^>]+>', '', text)
+    plain = plain.replace('»', '').replace('«', '').replace('…', '').strip()
+    if not plain:
+        return True
+    if "A. B. C. D. E. F. G. H. I. J. K." in plain:
+        return True
+
+    # 1. Prüfe auf fehlende Leerzeichen nach Satzzeichen (z. B. '.einarmes', ',diebchen', '311.schmeichelnd')
+    fused = re.findall(r'[a-zA-ZäöüÄÖÜß0-9][.,;:!?][a-zA-ZäöüÄÖÜß]{2,}', plain)
+    echte_fused = [f for f in fused if not re.match(r'^(?:[a-z]\.[a-z]{1,3}|[0-9]+\.[0-9]+)$', f, re.IGNORECASE)]
+    if echte_fused:
+        return True
+
+    # 2. Prüfe Verhältnis von Buchstaben zu Leerzeichen bei längeren Texten
+    letters = len(re.findall(r'[a-zA-ZäöüÄÖÜß0-9]', plain))
+    spaces = len(re.findall(r'\s', plain))
+    if letters > 35 and (spaces == 0 or letters / max(1, spaces) > 14):
+        return True
+
+    return False
+
+
+def formatiere_kwic_token_liste(token_liste, target_textid):
+    """Formatiert eine Liste reicher KWIC-Token mit allen typographischen Auszeichnungen."""
+    if not token_liste:
+        return ""
     ergebnis_teile = []
-    for eintrag in data:
-        w_textid = eintrag.get('textid')
-        word = eintrag.get('word', '')
+    hervorgehoben = False
+    for idx, eintrag in enumerate(token_liste):
+        w_textid = str(eintrag.get('textid', ''))
+        raw_word = eintrag.get('word', '')
+        word = html_sonderzeichen_als_einzelzeichen(raw_word)
         typeset = eintrag.get('typeset', '')
         charposition = eintrag.get('charposition', '')
         elementtype = str(eintrag.get('elementtype', ''))
 
-        ist_suchwort = False
-        try:
-            if int(w_textid) == int(textid):
-                ist_suchwort = True
-        except (ValueError, TypeError):
-            pass
-
-        if ist_suchwort:
-            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{textid}">{word}</b>'
+        if w_textid == str(target_textid):
+            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
+            hervorgehoben = True
+        elif str(target_textid) in ('1', '0') and not hervorgehoben and (elementtype == 'lemma' or idx == 0):
+            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
+            hervorgehoben = True
         elif typeset == 'caps' or elementtype in ('authorprose', 'authorverse', 'author'):
             if charposition == 'super':
                 wort_formatiert = f'<span class="kapitaelchen" custom-style="Kapitälchen"><sup>{word}</sup></span>'
             else:
                 wort_formatiert = f'<span class="kapitaelchen" custom-style="Kapitälchen">{word}</span>'
+            if str(target_textid) in ('1', '0') and not hervorgehoben:
+                hervorgehoben = True
         elif typeset == 'italics':
             if charposition == 'super':
                 wort_formatiert = f'<i><sup>{word}</sup></i>'
             else:
                 wort_formatiert = f'<i>{word}</i>'
-        elif typeset == 'recte' or True:
+            if str(target_textid) in ('1', '0') and not hervorgehoben:
+                hervorgehoben = True
+        else:
             if charposition == 'super':
                 wort_formatiert = f'<sup>{word}</sup>'
             elif re.search(r'sensemark\d+', elementtype):
@@ -560,14 +926,183 @@ def lade_kwic_fundstelle(wbnetzkwiclink, textid):
 
         ergebnis_teile.append(wort_formatiert)
 
+    if not hervorgehoben and str(target_textid) not in ('1', '0'):
+        return ""
+
     rohtext = "".join(ergebnis_teile)
     rohtext = rohtext.replace("</i><i>", "")
     rohtext = rohtext.replace('</span><span class="kapitaelchen" custom-style="Kapitälchen">', '')
     rohtext = re.sub(r'<span\s+style="font-variant:\s*small-caps;?"\s*>', '<span class="kapitaelchen" custom-style="Kapitälchen">', rohtext)
-    # Formatierung mit Guillemets und Auslassungspunkten
     rohtext = re.sub(r'»([ ;.:]+)', r'»…\1', f"»{rohtext}«")
     rohtext = rohtext.replace("«", "…«")
     return rohtext
+
+
+def formatiere_open_api_kwic_daten(data_open, target_textid):
+    """Formatiert KWIC-Daten aus der Open-API mit korrekten Leerzeichen und Hervorhebung."""
+    if not isinstance(data_open, dict):
+        return ""
+
+    result_set = data_open.get('result_set', [])
+    kwic_text = data_open.get('kwic_text', '')
+
+    target_word = ""
+    for item in result_set:
+        if str(item.get('textid', '')) == str(target_textid):
+            target_word = html_sonderzeichen_als_einzelzeichen(item.get('word', ''))
+            break
+
+    if kwic_text:
+        kwic_text_clean = html_sonderzeichen_als_einzelzeichen(kwic_text)
+        if target_word:
+            escaped_word = re.escape(target_word)
+            pattern = re.compile(rf'(?<!\w)({escaped_word})(?!\w)', re.IGNORECASE)
+            kwic_formatted = pattern.sub(rf'<b class="gefunden-hervorheben" id="textid-{target_textid}">\1</b>', kwic_text_clean, count=1)
+            if '<b class="gefunden-hervorheben"' not in kwic_formatted:
+                kwic_formatted = kwic_text_clean.replace(target_word, f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{target_word}</b>', 1)
+        else:
+            kwic_formatted = kwic_text_clean
+
+        # Leerzeichen vor Satzzeichen korrigieren (" . " -> ". ")
+        kwic_formatted = re.sub(r'\s+([,.:;!?])', r'\1', kwic_formatted)
+        kwic_formatted = re.sub(r'\s{2,}', ' ', kwic_formatted).strip()
+        rohtext = f"»… {kwic_formatted} …«"
+        rohtext = re.sub(r'»…\s*[.…]+', '»… ', rohtext)
+        rohtext = re.sub(r'[.…]+\s*…«', ' …«', rohtext)
+        return rohtext
+
+    if result_set:
+        teile = []
+        for item in result_set:
+            w_textid = str(item.get('textid', ''))
+            raw_word = item.get('word', '')
+            word = html_sonderzeichen_als_einzelzeichen(raw_word)
+            if not word:
+                continue
+            if w_textid == str(target_textid):
+                teile.append(f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>')
+            else:
+                teile.append(word)
+
+        text_zusammengesetzt = ""
+        for t in teile:
+            reines_wort = re.sub(r'<[^>]+>', '', t).strip()
+            if not text_zusammengesetzt:
+                text_zusammengesetzt = t
+            elif reines_wort in (',', '.', ';', ':', '!', '?', ')', ']', '»', '…'):
+                text_zusammengesetzt += t
+            elif text_zusammengesetzt.endswith(('(', '[', '«', '…')):
+                text_zusammengesetzt += t
+            else:
+                text_zusammengesetzt += " " + t
+
+        rohtext = f"»… {text_zusammengesetzt.strip()} …«"
+        return rohtext
+
+    return ""
+
+
+def lade_kwic_fundstelle(wbnetzkwiclink, textid='1', suchpuffer=None, max_versuche=3):
+    """Lädt den KWIC-Fundstellentext aus dem Suchpuffer oder der PSS (API) und formatiert ihn mit HTML-Tags."""
+    formid = '0'
+    wordid = '1'
+    m = re.search(r'/kwic/([^/]+)/textid/([^/]+)/wordid/([^/]+)', wbnetzkwiclink)
+    if m:
+        formid, textid, wordid = m.group(1), m.group(2), m.group(3)
+    else:
+        m_open = re.search(r'/kwic/([^/]+)', wbnetzkwiclink)
+        if m_open:
+            textid = m_open.group(1)
+
+    if suchpuffer and suchpuffer.aktiv:
+        gepuffert = suchpuffer.hole_kwic(formid, textid, wordid)
+        if gepuffert:
+            return gepuffert, True
+
+    rohtext = ""
+    erfolgreich_formatiert = False
+
+    # 1. Versuch: Reiche KWIC-Token mit vollständiger Formatierung (Kapitälchen, Kursivierung, Hochstellung)
+    if formid and formid != '0' and str(textid).isdigit():
+        target_tid_int = int(textid)
+        current_wid = 1
+        try:
+            current_wid = int(wordid)
+        except (ValueError, TypeError):
+            current_wid = 1
+
+        besuchte_wids = set()
+        for _ in range(4):
+            if current_wid in besuchte_wids:
+                break
+            besuchte_wids.add(current_wid)
+            url_rich = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{formid}/textid/{textid}/wordid/{current_wid}"
+            try:
+                data_rich = hole_datenschnittstelle_json(url_rich, max_versuche=max_versuche, timeout=15)
+                if isinstance(data_rich, list) and data_rich:
+                    formatiert = formatiere_kwic_token_liste(data_rich, textid)
+                    if formatiert and not ist_vermurkster_kwic_text(formatiert):
+                        rohtext = formatiert
+                        erfolgreich_formatiert = True
+                        break
+
+                    tids = [int(x.get('textid')) for x in data_rich if isinstance(x, dict) and x.get('textid') and str(x.get('textid')).isdigit()]
+                    if tids:
+                        min_tid = min(tids)
+                        max_tid = max(tids)
+                        if target_tid_int > max_tid:
+                            current_wid += max(25, target_tid_int - max_tid)
+                        elif target_tid_int < min_tid:
+                            current_wid = max(1, current_wid - max(25, min_tid - target_tid_int))
+                        else:
+                            break
+                    else:
+                        break
+            except Exception:
+                break
+
+    # 2. Versuch: Falls noch nicht formatiert (oder formid unbekannt), Open-API abfragen
+    if not erfolgreich_formatiert and textid:
+        url_openapi = f"https://api.woerterbuchnetz.de/open-api/dictionaries/DWB/kwic/{textid}"
+        try:
+            data_open = hole_datenschnittstelle_json(url_openapi, max_versuche=max_versuche, timeout=15)
+            if isinstance(data_open, dict):
+                # Wenn formid unbekannt war, ermitteln und reiche Schnittstelle nachziehen
+                if (not formid or formid == '0') and data_open.get('result_set'):
+                    gefundene_formid = data_open['result_set'][0].get('wbnetzid')
+                    if gefundene_formid and str(textid).isdigit():
+                        formid = gefundene_formid
+                        for wid_probe in [1, 30, 60, 90]:
+                            url_rich = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{formid}/textid/{textid}/wordid/{wid_probe}"
+                            try:
+                                d_rich = hole_datenschnittstelle_json(url_rich, max_versuche=1, timeout=10)
+                                if isinstance(d_rich, list) and d_rich:
+                                    formatiert = formatiere_kwic_token_liste(d_rich, textid)
+                                    if formatiert and not ist_vermurkster_kwic_text(formatiert):
+                                        rohtext = formatiert
+                                        erfolgreich_formatiert = True
+                                        break
+                            except Exception:
+                                pass
+                            if erfolgreich_formatiert:
+                                break
+
+                if not erfolgreich_formatiert:
+                    formatiert_open = formatiere_open_api_kwic_daten(data_open, textid)
+                    if formatiert_open and not ist_vermurkster_kwic_text(formatiert_open):
+                        rohtext = formatiert_open
+                        erfolgreich_formatiert = True
+        except Exception as e:
+            if not rohtext:
+                rohtext = f"[Fehler beim Laden der Fundstelle: {e}]"
+
+    if not rohtext:
+        rohtext = "[Keine Fundstelle]"
+
+    if suchpuffer and suchpuffer.aktiv and erfolgreich_formatiert:
+        suchpuffer.speichere_kwic(formid, textid, wordid, wbnetzkwiclink, rohtext)
+
+    return rohtext, False
 
 
 def deute_grammatik_aus_kwic(kwic_text):
@@ -580,19 +1115,20 @@ def deute_grammatik_aus_kwic(kwic_text):
     """
     if not kwic_text:
         return None
-    m = re.search(
-        r'^[»\s]*(?:[^<]{1,120}?|\(<i>[^<]+</i>\)|<b>[^<]+</b>)*(?:,\s*|\s+)<i>\s*'
-        r'('
-        r'adj\.\s*(?:und|u\.|oder|o\.|,)\s*adv\.|adv\.\s*(?:und|u\.|oder|o\.|,)\s*adj\.|adj\.\s+adv\.|adv\.\s+adj\.|adj\.\?|adv\.\?|adj\.|adv\.'
-        r'|'
-        r'[mfn]\.(?:\s*(?:und|u\.|oder|o\.)\s*[mfn]\.|\s*[mfn]\.|\?)?'
-        r')'
-        r'(?:[\s,;:\?]|\s*</i>)',
-        kwic_text[:180],
-        re.IGNORECASE
-    )
-    if m:
-        return m.group(1).strip()
+    snippet = kwic_text[:200].lstrip('» \t\r\n')
+    for m in re.finditer(r'<(?:i|em)[^>]*>\s*([^<]+?)\s*</(?:i|em)>', snippet, re.IGNORECASE):
+        inhalt = m.group(1).strip()
+        m_gram = re.match(
+            r'^(adj\.\s*(?:und|u\.|oder|o\.|,)\s*adv\.|adv\.\s*(?:und|u\.|oder|o\.|,)\s*adj\.|adj\.\s+adv\.|adv\.\s+adj\.|adj\.\?|adv\.\?|adj\.|adv\.|[mfn]\.(?:\s*(?:und|u\.|oder|o\.)\s*[mfn]\.|\s*[mfn]\.|\?)?)'
+            r'(?:[\s,;:\?]|$)',
+            inhalt,
+            re.IGNORECASE
+        )
+        if m_gram:
+            praefix = snippet[:m.start()].strip()
+            praefix_rein = re.sub(r'<[^>]+>', '', praefix).strip()
+            if len(praefix_rein) <= 120:
+                return m_gram.group(1).strip()
     return None
 
 
@@ -708,9 +1244,81 @@ def main():
     parser.add_argument('--farb-frei', '--farbfrei',
                         dest='farb_frei', action='store_true', help='Meldungen ohne Farben ausgeben')
 
+    # Suchpuffer-Wahlmöglichkeiten (SQLite-Caching)
+    parser.add_argument(
+        '--ohne-Suchpuffer', '--ohne-suchpuffer',
+        '--kein-Suchpuffer', '--kein-suchpuffer',
+        '--ohne-Puffer', '--ohne-puffer',
+        '--kein-Puffer', '--kein-puffer',
+        dest='ohne_suchpuffer', action='store_true',
+        help='Beständige SQLite-Zwischenspeicherung für diesen Suchlauf außer acht lassen.')
+    parser.add_argument(
+        '--Suchpuffer-leeren', '--suchpuffer-leeren',
+        '--Puffer-leeren', '--puffer-leeren',
+        '--Suchpuffer_leeren', '--suchpuffer_leeren',
+        '--Puffer_leeren', '--puffer_leeren',
+        dest='suchpuffer_leeren', action='store_true',
+        help='Gesamten SQLite-Suchpuffer leeren und Speicherplatz freigeben.')
+    parser.add_argument(
+        '--Suchpuffer-Info', '--Suchpuffer-info', '--suchpuffer-info',
+        '--Suchpuffer-erläutern', '--suchpuffer-erläutern',
+        '--Suchpuffer-erlaeutern', '--suchpuffer-erlaeutern',
+        '--Puffer-Info', '--Puffer-info', '--puffer-info',
+        dest='suchpuffer_info', action='store_true',
+        help='Verdichtete Übersicht zur Nutzung, Speichergröße und Trefferhäufigkeiten des Suchpuffers ausgeben.')
+    parser.add_argument(
+        '--Suchpuffer-Pfad', '--Suchpuffer-pfad', '--suchpuffer-pfad',
+        '--Puffer-Pfad', '--Puffer-pfad', '--puffer-pfad',
+        dest='suchpuffer_pfad', type=str, default=None,
+        help='Benutzerdefinierten Pfad für die SQLite-Pufferdatei angeben.')
+
+    # Zeitgleichsuche-Wahlmöglichkeiten (Parallelisierung)
+    parser.add_argument(
+        '--ohne-Zeitgleichsuche', '--ohne-zeitgleichsuche',
+        '--ohne-Zeitgleich-Suche', '--ohne-zeitgleich-suche',
+        '--keine-Zeitgleichsuche', '--keine-zeitgleichsuche',
+        '--keine-Zeitgleich-Suche', '--keine-zeitgleich-suche',
+        '--Einzelabruf', '--einzelabruf',
+        '--Nacheinander', '--nacheinander',
+        dest='ohne_zeitgleich_suche', action='store_true',
+        help='Zeitgleiches Nachladen von Fundstellen (4-fach suchend) abschalten und rein nacheinander abfragen.')
+
     args = parser.parse_args()
 
     farben = Farben(aktiv=not args.farb_frei)
+
+    # Vorzeitige Suchpuffer-Aktionen abhandeln (ohne Pflicht-Suchbegriff)
+    if args.suchpuffer_leeren:
+        suchpuffer = SuchpufferDWB1(db_pfad=args.suchpuffer_pfad, aktiv=True)
+        erfolg = suchpuffer.leere_puffer()
+        if erfolg:
+            print(f"{farben.GRUEN}Der Suchpuffer ({suchpuffer.db_pfad}) wurde erfolgreich geleert.{farben.RESET}")
+        else:
+            print(f"{farben.ROT}Fehler beim Leeren des Suchpuffers ({suchpuffer.db_pfad}).{farben.RESET}", file=sys.stderr)
+        suchpuffer.schliessen()
+        sys.exit(0)
+
+    if args.suchpuffer_info:
+        suchpuffer = SuchpufferDWB1(db_pfad=args.suchpuffer_pfad, aktiv=True)
+        info = suchpuffer.ermittle_info()
+        print(f"\n{farben.GELB}=== Übersicht & Auskunft zum DWB1-Suchpuffer ==={farben.RESET}")
+        print(f"  Bestand der Datenbank:  {'Vorhanden' if info['existiert'] else 'Noch nicht angelegt'}")
+        print(f"  Speicherort (SQLite):   {info['db_pfad']}")
+        print(f"  Belegter Speicherplatz: {info['dateigroesse_mb']:.2f} MB ({info['dateigroesse_bytes']:,} Bytes) / größtens {info.get('max_groesse_mb', 100)} MB".replace(',', '.'))
+        print(f"  Gespeicherte Einträge:  {info['anzahl_eintraege']:,} / höchstens {info.get('max_eintraege', 10000):,} Einträge".replace(',', '.'))
+        print(f"  Längste Vorratsdauer:   {info.get('max_alter_tage', 180)} Tage (Selbstleerung kürzlich kaum genutzter Einträge)")
+        print(f"  Abfrage-Zählungen:")
+        print(f"    - Puffer-Treffer:     {info['treffer_gesamt']:,}".replace(',', '.'))
+        print(f"    - Neuabrufe (Fehl.):  {info['fehlschlaege_gesamt']:,}".replace(',', '.'))
+        print(f"    - Gesamtanfragen:     {info['anfragen_gesamt']:,}".replace(',', '.'))
+        print(f"    - Wiederfunde:        {farben.GRUEN}{info['trefferquote']:.1f} %{farben.RESET}")
+        if info.get('aeltester_eintrag'):
+            print(f"  Ältester Eintrag:       {info['aeltester_eintrag']}")
+        if info.get('neuester_eintrag'):
+            print(f"  Letzter Zugriff:        {info['neuester_eintrag']}")
+        print()
+        suchpuffer.schliessen()
+        sys.exit(0)
 
     if args.Hilfe or not args.lemmaabfrage:
         hilfe_text = f"""Nutzung:
@@ -747,12 +1355,22 @@ Anwendbare Befehlsmöglichkeiten:
      --entwickeln, --debug
                       Befehlsmeldungen ausgeben, die ausgeführt werden (für Programmier-Entwicklung)
      --farb-frei      Meldungen ohne Farben ausgeben
+
+Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
+       --ohne-Suchpuffer   Den persistenten SQLite-Suchpuffer für diesen Lauf außer acht lassen.
+       --Suchpuffer-leeren Den gesamten SQLite-Suchpuffer leeren und Speicherplatz freigeben.
+       --Suchpuffer-Info   Verdichtete Übersicht zur Nutzung, Speichergröße und Wiederfunden ausgeben.
+       --Suchpuffer-Pfad   Benutzerdefinierten Pfad für die SQLite-Pufferdatei angeben.
+       --ohne-Zeitgleichsuche, --Einzelabruf, --nacheinander
+                           Zeitgleiches Nachladen von Fundstellen (4-fach suchend) abschalten und rein nacheinander abfragen.
 """
         print(hilfe_text)
         if not args.lemmaabfrage and not args.Hilfe:
             print(f"{farben.ROT}Fehlendes Lemma, das abgefragt werden soll (Abbruch).{farben.RESET}", file=sys.stderr)
             sys.exit(1)
         sys.exit(0)
+
+    suchpuffer = SuchpufferDWB1(db_pfad=args.suchpuffer_pfad, aktiv=not args.ohne_suchpuffer)
 
     lemmaabfrage_raw = args.lemmaabfrage.strip()
     if re.match(r'^[*?]+$', lemmaabfrage_raw):
@@ -870,16 +1488,69 @@ Anwendbare Befehlsmöglichkeiten:
 
     # Fundstellen laden & nachträgliche Grammatikdeutung bei Nennwörtern (falls -F aktiv)
     kwic_fundstellen = {}
-    if args.Fundstellen:
-        if not args.stillschweigend:
-            print(f"{farben.GRUEN}Weiterverarbeitung → JSON → Fundstellen & Grammatik-Nachtrag{farben.RESET} ({len(verarbeitete_liste)} Fundstellen)", file=sys.stderr)
+    if args.Fundstellen and len(verarbeitete_liste) > 0:
+        zeitgleich_aktiv = not args.ohne_zeitgleich_suche
+        max_arbeiter = 4 if zeitgleich_aktiv else 1
 
-        for idx, item in enumerate(verarbeitete_liste, 1):
+        if not args.stillschweigend:
+            puffer_status_str = f" [Suchpuffer: {farben.GRUEN}aktiv{farben.RESET}]" if suchpuffer.aktiv else f" [Suchpuffer: {farben.ORANGE}deaktiviert{farben.RESET}]"
+            modus_str = f" [Zeitgleichsuche: {farben.GRUEN}4 läufig{farben.RESET}]" if zeitgleich_aktiv else f" [Zeitgleichsuche: {farben.ORANGE}nacheinander (1 Tätigkeit){farben.RESET}]"
+            print(f"{farben.GRUEN}Weiterverarbeitung → JSON → Fundstellen & Grammatik-Nachtrag{farben.RESET} ({farben.ORANGE}{len(verarbeitete_liste)} Fundstellen{farben.GRUEN} abfragen){farben.RESET}{puffer_status_str}{modus_str}", file=sys.stderr)
+
+        puffer_treffer_zaehler = 0
+        api_abruf_zaehler = 0
+
+        with open(datei_diese_wbnetzkwiclink, 'w', encoding='utf-8') as f_kwic_links:
+            for item in verarbeitete_liste:
+                val = item['value']
+                f_kwic_links.write(f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{val}/textid/1/wordid/1\n")
+
+        def lade_einzelstelle(item):
             val = item['value']
             kwic_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/kwic/{val}/textid/1/wordid/1"
-            kwic_text = lade_kwic_fundstelle(kwic_url, textid=1)
-            kwic_fundstellen[val] = kwic_text
+            kwic_text, aus_puffer = lade_kwic_fundstelle(kwic_url, textid='1', suchpuffer=suchpuffer)
+            return val, kwic_text, aus_puffer
 
+        anzahl_aufgaben = len(verarbeitete_liste)
+        if max_arbeiter > 1 and anzahl_aufgaben > 1:
+            with ThreadPoolExecutor(max_workers=max_arbeiter) as executor:
+                zukunfts_objekte = [executor.submit(lade_einzelstelle, item) for item in verarbeitete_liste]
+                for idx, zukunft in enumerate(as_completed(zukunfts_objekte), 1):
+                    val, kwic_text, aus_puffer = zukunft.result()
+                    kwic_fundstellen[val] = kwic_text
+                    if aus_puffer:
+                        puffer_treffer_zaehler += 1
+                    else:
+                        api_abruf_zaehler += 1
+
+                    if not args.stillschweigend:
+                        if idx % 100 == 0:
+                            sys.stderr.write(f". {idx:04d}\n")
+                            sys.stderr.flush()
+                        else:
+                            sys.stderr.write("." if idx < anzahl_aufgaben else ".\n")
+                            sys.stderr.flush()
+        else:
+            for idx, item in enumerate(verarbeitete_liste, 1):
+                val, kwic_text, aus_puffer = lade_einzelstelle(item)
+                kwic_fundstellen[val] = kwic_text
+                if aus_puffer:
+                    puffer_treffer_zaehler += 1
+                else:
+                    api_abruf_zaehler += 1
+
+                if not args.stillschweigend:
+                    if idx % 100 == 0:
+                        sys.stderr.write(f". {idx:04d}\n")
+                        sys.stderr.flush()
+                    else:
+                        sys.stderr.write("." if idx < anzahl_aufgaben else ".\n")
+                        sys.stderr.flush()
+
+        # Grammatikdeutung auf Basis der geladenen KWIC-Texte
+        for item in verarbeitete_liste:
+            val = item['value']
+            kwic_text = kwic_fundstellen.get(val, '')
             if not item['gram']:
                 gram_gedeutet = deute_grammatik_aus_kwic(kwic_text)
                 if gram_gedeutet:
@@ -894,13 +1565,12 @@ Anwendbare Befehlsmöglichkeiten:
                     item['Wortdeutung_mit_Grammatik'] = wort_deutung
                     item['gramHautgruppen'] = grammatik_in_hauptgruppen(gram_gedeutet, wort_grosz)
 
-            if not args.stillschweigend:
-                if idx % 100 == 0:
-                    sys.stderr.write(f". {idx:04d}\n")
-                    sys.stderr.flush()
-                else:
-                    sys.stderr.write("." if idx < len(verarbeitete_liste) else ".\n")
-                    sys.stderr.flush()
+        if not args.stillschweigend:
+            modus_text = f"zeitgleich mit bis zu {max_arbeiter} Arbeitsläufen" if zeitgleich_aktiv else "nacheinander"
+            if suchpuffer.aktiv:
+                print(f"{farben.GRUEN}Fundstellen-Verarbeitung ({modus_text}):{farben.RESET} {puffer_treffer_zaehler} aus Suchpuffer bezogen, {api_abruf_zaehler} neu von API nachgeladen.", file=sys.stderr)
+            else:
+                print(f"{farben.GRUEN}Fundstellen-Verarbeitung ({modus_text}):{farben.RESET} {api_abruf_zaehler} erneut von Datenschnittstelle (API) nachgeladen.", file=sys.stderr)
 
     # Sortierung: nach Hauptgruppe, dann alphabetisch nach Umlaut-Ausschreibung, dann Artikelform
     verarbeitete_liste.sort(key=lambda x: (
@@ -1337,6 +2007,8 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
                 print(f"{farben.ORANGE}Übrigbelassene Dateien (Zwischenablagen):{farben.RESET}", file=sys.stderr)
                 for f_name in uebrigbelassene:
                     print(f"  - {f_name}", file=sys.stderr)
+
+    suchpuffer.schliessen()
 
 
 if __name__ == '__main__':

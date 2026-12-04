@@ -18,34 +18,45 @@ https://woerterbuchnetz.de/DWB/
     Nutzung:
       ./Lemmaabfrage_DWB1.py [-h] [-s] [-H] [-O] -l "*wohl*"
     
-    Ein Wort aus der Programm-Schnitt-Stelle (PSS, engl. API) des Grimm-Wörterbuchs
-    DWB abfragen und daraus Listen-Textdokumente erstellen. Im Normalfall werden erzeugt:
-    - Textdatei reine Wortliste (ohne Zusätzliches)
-    - Textdatei mit Grammatik-Einträgen
-    Zusätzlich kann man eine HTML- oder ODT-Datei erstellen lassen (benötigt ggf. pandoc / tidy).
-    
-    Verwendbare Wahlmöglichkeiten:
+    Einzelne Worteinträge, Hauptstichwörter (Lemma) des Grimm-Wörterbuchs DWB1 abfragen 
+    und daraus verschiedene Textdokumente als Wörterlisten erstellen. In der schlichten Ausgabe werden erzeugt:
+      - Textdatei reine Wortliste (ohne Zusätzliches)
+      - Textdatei mit Sprachkunde-Einträgen (Grammatik-Angaben aus Grimm)
+    Zusätzlich kann man eine HTML-, ODT- oder WIKI-Datei erstellen lassen (benötigt pandoc / tidy).
+
+    Anwendbare Befehlsmöglichkeiten:
     -h,  --Hilfe          Hilfetext dieses Programms ausgeben.
-    -l,-L, --Lemmaabfrage Die Abfrage, die getätigt werden soll, z.B. „hinun*“ oder „*glaub*“ u.ä.
-                          mehrere Suchwörter zugleich sind möglich: „*wohn*, *wöhn*“
-    -o,  --ohne           ohne Wörter (Wortliste z.B. --ohne 'aufstand, verstand' bei --Lemmaabfrage '*stand*')
-    -F,  --Fundstellen    Fundstellen mit abfragen, jedes Stichworts
+                          --------------------------
+    -l,-L, --Lemmaabfrage Die Abfrage, die getätigt werden soll, z.B. "hinun*" oder "*glaub*" u.ä.
+                          mehrere Suchwörter zugleich sind möglich: "*wohn*, *wöhn*"
+    -o,  --ohne           ohne Wörter (Wortliste z.B. bei --Lemmaabfrage "*stand*" --ohne "aufstand, verstand")
+                          --------------------------
+    -F,  --Fundstellen    Textauszug als Fundstellen jedes einzelnen Stichworts (Lemma) zusätzlich nachfragen
     -H,  --HTML           HTML-Datei erzeugen
     -O,  --ODT            ODT-Datei (für LibreOffice) erzeugen. 
                           Hierbei dient pandoc_Vorlage_DWB1_Wörterliste.odt als Vorlagendatei, 
                           die gerne umgestaltet werden kann.
-         --Liste_Einzelabschnitte
-                          Wörtertabelle als Wörterliste in Einzelabschnitte umschreiben (als Markdown-Text)
+    -w,  --WIKI           Wikitext-Datei (.wiki) erzeugen
+        --Liste-Einzelabschnitte
+                          Wörterliste in sprachkundliche Einzelabschnitte einteilen, und als Textdatei erzeugen (Markdown-Text)
     -T,  --Telegrammarkdown
                           MD-Datei (für Text in Markdown bei Telegram) erzeugen
-    -b,  --behalte_Dateien
-                          Behalte auch die Zwischendateien, die normalerweise gelöscht werden
+                          --------------------------
+    -b,  --behalte-Dateien
+                          Behalte auch die Zwischenablagedateien, die regulär gelöscht werden
     -s,  --stillschweigend
                           Kaum Meldungen ausgeben
-         --entwickeln, --debug
+        --entwickeln, --debug
                           Befehlsmeldungen ausgeben, die ausgeführt werden (für Programmier-Entwicklung)
-         --farb-frei      Meldungen ohne Farben ausgeben
-    
+        --farb-frei      Meldungen ohne Farben ausgeben
+
+    Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
+          --ohne-Suchpuffer   Den persistenten SQLite-Suchpuffer für diesen Lauf außer acht lassen.
+          --Suchpuffer-leeren Den gesamten SQLite-Suchpuffer leeren und Speicherplatz freigeben.
+          --Suchpuffer-Info   Verdichtete Übersicht zur Nutzung, Speichergröße und Wiederfunden ausgeben.
+          --Suchpuffer-Pfad   Benutzerdefinierten Pfad für die SQLite-Pufferdatei angeben.
+          --ohne-Zeitgleichsuche, --Einzelabruf, --nacheinander
+                              Zeitgleiches Nachladen von Fundstellen (4-fach suchend) abschalten und rein nacheinander abfragen.
     
 Eine einfache Abfrage durchführen, alle Wörter die in-zwischen „…wohl…“ enthalten, und nur die gefundenen Wörter abspeichern als Textdateien
 ```bash
@@ -161,40 +172,50 @@ Die umfangreiche Hilfe kann mit `--Hilfe` angezeigt werden:
 
     Nutzung:
       ./Volltextabfrage_DWB1.py [-h] [-s] [-H] [-O] [-S "…"] -V "stupere"
-    
-    Ein Wort aus der Programm-Schnitt-Stelle (PSS, engl. API) des Grimm-Wörterbuchs
-    DWB abfragen und daraus Listen-Textdokumente erstellen. Im Normalfall werden erzeugt:
-    - Textdatei reine Wortliste (ohne Zusätzliches)
-    - Textdatei mit Sprachkunde-Einträgen
-    Zusätzlich kann man eine HTML oder ODT Datei erstellen lassen (benötigt Programme pandoc / tidy).
-    
-    Verwendbare Wahlmöglichkeiten:
+
+    Eine Volltextsuche im Grimm-Wörterbuch DWB1 durchführen lassen, und aus den Ergebnissen
+    Wörterlisten in verschiedenen Textdokumenten erstellen. Mit der Volltextsuche können auch 
+    die z.T. lateinisch umschriebenen Hauptworteinträge oder Textbeispiele gefunden werden. 
+    Da die Volltextsuche i.d.R. viele Ergebnisse erbringen kann, ist es möglich sie durch eine 
+    Stichwortabfrage zu beschränken. In der schlichten Ausgabe werden erzeugt:
+      - Textdatei reine Wortliste (ohne Zusätzliches)
+      - Textdatei mit Sprachkunde-Einträgen (Grammatik-Angaben aus Grimm)
+    Zusätzlich kann man eine HTML-, ODT- oder WIKI-Datei erstellen lassen (benötigt pandoc / tidy).
+
+    Anwendbare Befehlsmöglichkeiten:
     -h,    --Hilfe             Hilfetext dieses Programms ausgeben.
-    -v,-V  --Volltextabfrage   Pflichtfeld für die Abfrage, die getätigt werden soll, z.B. „hinun*“ oder „*glaub*“ u.ä.
-    -S     --Stichwortabfrage  Zusätzliche Einschränkung der Stichworte/Lemmata (z.B. „*lösen*“, „*heili*, *heils*“).
+                              --------------------------
+    -v,-V  --Volltextabfrage   Pflichtfeld für die Abfrage, die getätigt werden soll, z.B. "hinun*" oder "*glaub*" u.ä.
+                              Mehrere Suchwörter zugleich sind möglich: "sensibus, sensibilis, sensificus"
+    -S     --Stichwortabfrage  Zusätzliche Einschränkung der Stichworte/Lemmata (z.B. "*ung", "*heili*, *heils*").
     -o,    --ohne              Ohne diese Stichwörter/Lemmata – Liste einfacher regulärer Ausdrücke anwendbar
-                               (z.B. --ohne "*pflicht, das *licht").
-    -e,    --eineinzig         Ergebnisliste vereinzigen, so daß nur jedes Stichwort einmal vorkommt.
+                              (z.B. --ohne "*pflicht, das *licht").
+    -e,    --eineinzig         Ergebnisliste vereinzigen, so daß einzige Stichwörter gelistet werden, der erste Textfund.
+                              --------------------------
     -H,    --HTML              HTML-Datei erzeugen.
     -O,    --ODT               ODT-Datei (für LibreOffice) erzeugen.
+    -w,    --WIKI              Wikitext-Datei (.wiki) erzeugen.
     -T,    --Telegrammarkdown  MD-Datei (für Text in Markdown bei Telegram) erzeugen.
-    -z,    --wortfunde-auslesen
-                               Zusammenfassend alle Wortfunde nachlesen, der im Volltext gefundenen Wortformen 
-                               und in ein gesondertes Markdown-Dokument schreiben 
-                               (<gesuchte-wort-abfrage>-utf8 Volltext nur Wortfunde zusammengefaßt.md) erstellen.
-           --Einzeltabelle     Die Wörtertabelle allein in eine gesonderte Datei speichern.
-    -b,    --behalte_Dateien   Behalte auch die vorläufigen Zwischendateien, die regulär gelöscht werden.
+    -z,    --Wortfunde-zusammenfassen
+                              Zusammenfassend alle Wortfunde nachlesen, die sich als ganze Wortformen ergeben können 
+                              (z.B. bei --Volltextabfrage "*lösen*"), und diese in ein gesondertes Markdown-Dokument 
+                              schreiben.
+          --Liste-Einzelabschnitte
+                              Wörterliste in sprachkundliche Einzelabschnitte einteilen, und als Textdatei erzeugen (Markdown-Text)
+                              --------------------------
+    -b,    --behalte-Dateien   Behalte auch die vorläufigen Zwischendateien, die regulär gelöscht werden.
     -s,    --stillschweigend   Kaum Meldungen ausgeben.
-           --debug             Befehlsmeldungen und Debug-Informationen ausgeben.
-           --farb-frei         Meldungen ohne Farben ausgeben.
-    
+          --entwickeln, --debug
+                              Befehlsmeldungen und Entwickler-Meldungen ausgeben (debug).
+          --farb-frei         Meldungen ohne Farben ausgeben.
+
     Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
-           --ohne-suchpuffer   Den persistenten SQLite-Suchpuffer für diesen Lauf außer acht lassen.
-           --suchpuffer-leeren Den gesamten SQLite-Suchpuffer leeren und Speicherplatz freigeben.
-           --suchpuffer-info   Verdichtete Übersicht zur Nutzung, Speichergröße und Wiederfunden ausgeben.
-           --suchpuffer-pfad   Benutzerdefinierten Pfad für die SQLite-Pufferdatei angeben.
-           --ohne-zeitgleich-suche
-                               Zeitgleiches Nachladen von Fundstellen (4-fach suchend) abschalten und rein nacheinander abfragen.
+          --ohne-Suchpuffer   Den persistenten SQLite-Suchpuffer für diesen Lauf außer acht lassen.
+          --Suchpuffer-leeren Den gesamten SQLite-Suchpuffer leeren und Speicherplatz freigeben.
+          --Suchpuffer-Info   Verdichtete Übersicht zur Nutzung, Speichergröße und Wiederfunden ausgeben.
+          --Suchpuffer-Pfad   Benutzerdefinierten Pfad für die SQLite-Pufferdatei angeben.
+          --ohne-Zeitgleichsuche, --Einzelabruf, --nacheinander
+                              Zeitgleiches Nachladen von Fundstellen (4-fach suchend) abschalten und rein nacheinander abfragen.
 
 Das Suchergebnis kann also sehr umfangreich werden, und es wird empfohlen, achtsam mit den Abfragen umzugehen, da bei Erzeugung der umfänglichen Textdokumente erneute Netzanfragen getätigt werden müssen. Hierfür versucht ein Suchpuffer einen vernünftigen Mittelweg zu schaffen, wobei mehrmalige Anfragen derselben (kürzlich verwendeten) Volltextsuchen, den hiesigen Suchpuffer nutzen, anstatt die Serveranfragen unnötig zu belasten:
 
