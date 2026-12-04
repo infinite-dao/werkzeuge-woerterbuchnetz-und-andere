@@ -1424,7 +1424,8 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
         print(f"{farben.ORANGE}ENTWICKLUNG - lemma_text:                  {lemma_text}{farben.RESET}", file=sys.stderr)
         print(f"{farben.ORANGE}ENTWICKLUNG - ohne_regex:                  {ohne_regex}{farben.RESET}", file=sys.stderr)
 
-    api_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/lemmata/select/{lemmaabfrage_api}/0/json"
+    lemmaabfrage_api_url = urllib.parse.quote(lemmaabfrage_api, safe='*@,')
+    api_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/lemmata/select/{lemmaabfrage_api_url}/0/json"
     if not args.stillschweigend:
         print(f"{farben.GRUEN}Abfrage an api.woerterbuchnetz.de …{farben.RESET} ({api_url})", file=sys.stderr)
 
