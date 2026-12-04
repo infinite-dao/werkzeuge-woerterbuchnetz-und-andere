@@ -672,9 +672,10 @@ class SuchpufferDWB1:
                     if kwic_url and '/open-api/' in kwic_url and ('<i>' not in rohtext_html and 'kapitaelchen' not in rohtext_html and 'small-caps' not in rohtext_html):
                         return None
 
-                    # Normalisierung von alten Kapitälchen-Stilen
+                    # Normalisierung von alten Kapitälchen-Stilen und IDs
                     rohtext_html = re.sub(r'<span\s+style="font-variant:\s*small-caps;?"\s*>', '<span class="kapitaelchen" custom-style="Kapitälchen">', rohtext_html)
                     rohtext_html = rohtext_html.replace('</span><span class="kapitaelchen" custom-style="Kapitälchen">', '')
+                    rohtext_html = re.sub(r'\s+id=["\']textid-[^"\']*["\']', '', rohtext_html)
 
                     jetzt_iso = datetime.datetime.now().isoformat()
                     cur.execute("""
@@ -921,10 +922,10 @@ def formatiere_kwic_token_liste(token_liste, target_textid):
         elementtype = str(eintrag.get('elementtype', ''))
 
         if w_textid == str(target_textid):
-            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
+            wort_formatiert = f'<b class="gefunden-hervorheben">{word}</b>'
             hervorgehoben = True
         elif str(target_textid) in ('1', '0') and not hervorgehoben and (elementtype == 'lemma' or idx == 0):
-            wort_formatiert = f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>'
+            wort_formatiert = f'<b class="gefunden-hervorheben">{word}</b>'
             hervorgehoben = True
         elif typeset == 'caps' or elementtype in ('authorprose', 'authorverse', 'author'):
             if charposition == 'super':
@@ -981,9 +982,9 @@ def formatiere_open_api_kwic_daten(data_open, target_textid):
         if target_word:
             escaped_word = re.escape(target_word)
             pattern = re.compile(rf'(?<!\w)({escaped_word})(?!\w)', re.IGNORECASE)
-            kwic_formatted = pattern.sub(rf'<b class="gefunden-hervorheben" id="textid-{target_textid}">\1</b>', kwic_text_clean, count=1)
+            kwic_formatted = pattern.sub(r'<b class="gefunden-hervorheben">\1</b>', kwic_text_clean, count=1)
             if '<b class="gefunden-hervorheben"' not in kwic_formatted:
-                kwic_formatted = kwic_text_clean.replace(target_word, f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{target_word}</b>', 1)
+                kwic_formatted = kwic_text_clean.replace(target_word, f'<b class="gefunden-hervorheben">{target_word}</b>', 1)
         else:
             kwic_formatted = kwic_text_clean
 
@@ -1004,7 +1005,7 @@ def formatiere_open_api_kwic_daten(data_open, target_textid):
             if not word:
                 continue
             if w_textid == str(target_textid):
-                teile.append(f'<b class="gefunden-hervorheben" id="textid-{target_textid}">{word}</b>')
+                teile.append(f'<b class="gefunden-hervorheben">{word}</b>')
             else:
                 teile.append(word)
 
