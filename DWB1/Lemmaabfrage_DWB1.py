@@ -871,16 +871,10 @@ def ist_vermurkster_kwic_text(text):
     if "A. B. C. D. E. F. G. H. I. J. K." in plain:
         return True
 
-    # 1. Prüfe auf fehlende Leerzeichen nach Satzzeichen (z. B. '.einarmes', ',diebchen', '311.schmeichelnd')
-    fused = re.findall(r'[a-zA-ZäöüÄÖÜß0-9][.,;:!?][a-zA-ZäöüÄÖÜß]{2,}', plain)
-    echte_fused = [f for f in fused if not re.match(r'^(?:[a-z]\.[a-z]{1,3}|[0-9]+\.[0-9]+)$', f, re.IGNORECASE)]
-    if echte_fused:
-        return True
-
-    # 2. Prüfe Verhältnis von Buchstaben zu Leerzeichen bei längeren Texten
+    # Prüfe Verhältnis von Buchstaben zu Leerzeichen bei längeren Texten
     letters = len(re.findall(r'[a-zA-ZäöüÄÖÜß0-9]', plain))
     spaces = len(re.findall(r'\s', plain))
-    if letters > 35 and (spaces == 0 or letters / max(1, spaces) > 14):
+    if letters > 40 and spaces == 0:
         return True
 
     return False
@@ -899,6 +893,13 @@ def formatiere_kwic_token_liste(token_liste, target_textid):
         typeset = eintrag.get('typeset', '')
         charposition = eintrag.get('charposition', '')
         elementtype = str(eintrag.get('elementtype', ''))
+
+        braucht_abstand = False
+        if idx > 0 and word and word[0].isalnum():
+            prev_raw = token_liste[idx - 1].get('word', '')
+            if prev_raw and not prev_raw.endswith((' ', '\t', '\n', '-', '–', '—', '/', '(', '[', '»', '«', '…', '\'')):
+                if prev_raw[-1] in '.,;:!?' or prev_raw[-1].isalnum():
+                    braucht_abstand = True
 
         if w_textid == str(target_textid):
             wort_formatiert = f'<b class="gefunden-hervorheben">{word}</b>'
@@ -927,6 +928,9 @@ def formatiere_kwic_token_liste(token_liste, target_textid):
                 wort_formatiert = f'<b>{word}</b>'
             else:
                 wort_formatiert = word
+
+        if braucht_abstand:
+            wort_formatiert = ' ' + wort_formatiert
 
         ergebnis_teile.append(wort_formatiert)
 
