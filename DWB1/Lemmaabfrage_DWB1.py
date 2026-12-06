@@ -151,6 +151,7 @@ def sz_ersetzen(w):
         (r'^barfusz', 'barfuß'), (r'^Barfusz', 'Barfuß'),
         (r'^droszlicht', 'droßlicht'), (r'^Droszlicht', 'Droßlicht'),
         (r'^erlasz', 'erlaß'), (r'^Erlasz', 'Erlaß'),
+        (r'^esz', 'eß'), (r'^Esz', 'Eß'),
         (r'^fresz', 'freß'), (r'^Fresz', 'Freß'),
         (r'^fusz', 'fuß'), (r'^Fusz', 'Fuß'),
         (r'^füsz', 'füß'), (r'^Fuesz', 'Füß'),
@@ -1381,24 +1382,43 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
     suchpuffer = SuchpufferDWB1(db_pfad=args.suchpuffer_pfad, aktiv=not args.ohne_suchpuffer)
 
     lemmaabfrage_raw = args.lemmaabfrage.strip()
-    if re.match(r'^[*?]+$', lemmaabfrage_raw):
+    lemma_begriffe = [b.strip() for b in re.split(r'[,;]+|\s+(?:ODER|OR)\s+', lemmaabfrage_raw, flags=re.IGNORECASE) if b.strip()]
+    if not lemma_begriffe:
+        print(f"{farben.ROT}Fehlendes Lemma, das abgefragt werden soll (Abbruch).{farben.RESET}", file=sys.stderr)
+        sys.exit(1)
+
+    if all(re.match(r'^[*?]+$', b) for b in lemma_begriffe):
         print(f"{farben.ORANGE}Alle Lemmata abzufragen (--Lemmaabfrage '{lemmaabfrage_raw}') wird nicht unterstützt (Abbruch){farben.RESET}", file=sys.stderr)
         sys.exit(1)
 
-    # API Abfragebegriff formatieren
-    lemmaabfrage_api = re.sub(r' +(?:ODER|OR) +', '@OR@', lemmaabfrage_raw, flags=re.IGNORECASE)
-    lemmaabfrage_api = re.sub(r' +(?:UND|AND) +', '@AND@', lemmaabfrage_api, flags=re.IGNORECASE)
-    lemmaabfrage_api = re.sub(r'\s+', '', lemmaabfrage_api)
+    lemma_begriffe = [b for b in lemma_begriffe if not re.match(r'^[*?]+$', b)]
 
     # Dateivorsilben-Text
-    lemma_text = lemmaabfrage_raw.replace(',', 'κομμα')
-    lemma_text = re.sub(r'[^\w\s]', '…', lemma_text)
-    lemma_text = re.sub(r'^…{2,}', '…', lemma_text)
-    lemma_text = re.sub(r'…{2,}$', '…', lemma_text)
-    lemma_text = lemma_text.replace('κομμα', ',')
+    def saeubere_dateiname_begriff(b):
+        t = b.replace('*', '…')
+        t = re.sub(r'[^\w\s…,]', '…', t)
+        t = re.sub(r'…+', '…', t)
+        return t.strip() or "Lemma"
+
+    if len(lemma_begriffe) == 1:
+        lemma_text = saeubere_dateiname_begriff(lemma_begriffe[0])
+        titel_text = f"Wörter-Abfrage „{lemma_begriffe[0].replace('*', '…')}“ aus Grimm-Wörterbuch"
+    elif len(lemma_begriffe) == 2:
+        lemma_text = f"{saeubere_dateiname_begriff(lemma_begriffe[0])}, {saeubere_dateiname_begriff(lemma_begriffe[1])}"
+        titel_text = f"Wörter-Abfrage „{lemma_begriffe[0].replace('*', '…')}“, „{lemma_begriffe[1].replace('*', '…')}“ aus Grimm-Wörterbuch"
+    elif len(lemma_begriffe) == 3:
+        lemma_text = ", ".join(saeubere_dateiname_begriff(b) for b in lemma_begriffe)
+        begriffe_titel = ", ".join(f"„{b.replace('*', '…')}“" for b in lemma_begriffe)
+        titel_text = f"Wörter-Abfrage {begriffe_titel} aus Grimm-Wörterbuch"
+    else:
+        signatur_basis = ",".join(sorted(b.lower().strip() for b in lemma_begriffe))
+        abfrage_hash = hashlib.sha256(signatur_basis.encode('utf-8')).hexdigest()[:6]
+        erster_begriff = saeubere_dateiname_begriff(lemma_begriffe[0])
+        lemma_text = f"{erster_begriff} u.a. ({len(lemma_begriffe)} Begriffe #{abfrage_hash})"
+        begriffe_titel = ", ".join(f"„{b.replace('*', '…')}“" for b in lemma_begriffe)
+        titel_text = f"Wörter-Abfrage {begriffe_titel} aus Grimm-Wörterbuch"
 
     datum_heute_lang = ermittle_altes_monatsdatum()
-    titel_text = f"Wörter-Abfrage „{lemma_text}“ aus Grimm-Wörterbuch"
     untertitel_text = datum_heute_lang
 
     ohne_text, ohne_regex, ohne_regex_xml = erstelle_ohne_filter(args.ohne)
@@ -1428,10 +1448,15 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
 
     if not args.stillschweigend and args.entwickeln:
         print(f"{farben.ORANGE}ENTWICKLUNG - lemmaabfrage:                {lemmaabfrage_raw}{farben.RESET}", file=sys.stderr)
-        print(f"{farben.ORANGE}ENTWICKLUNG - lemmaabfrage_api:            {lemmaabfrage_api}{farben.RESET}", file=sys.stderr)
+        print(f"{farben.ORANGE}ENTWICKLUNG - lemma_begriffe:              {lemma_begriffe}{farben.RESET}", file=sys.stderr)
         print(f"{farben.ORANGE}ENTWICKLUNG - lemma_text:                  {lemma_text}{farben.RESET}", file=sys.stderr)
         print(f"{farben.ORANGE}ENTWICKLUNG - ohne_regex:                  {ohne_regex}{farben.RESET}", file=sys.stderr)
 
+    kombinierte_eintraege = []
+    gesehene_eintraege_keys = set()
+
+    # Primärer Abruf: kommagetrennte Bündelabfrage an die API
+    lemmaabfrage_api = ",".join(b.replace(' ', '') for b in lemma_begriffe)
     lemmaabfrage_api_url = urllib.parse.quote(lemmaabfrage_api, safe='*@,')
     api_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/lemmata/select/{lemmaabfrage_api_url}/0/json"
     if not args.stillschweigend:
@@ -1441,10 +1466,37 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
         req = urllib.request.Request(api_url, headers={'User-Agent': 'Mozilla/5.0 (Lemmaabfrage_DWB1)'})
         with urllib.request.urlopen(req, timeout=30) as resp:
             rohe_json_daten = resp.read().decode('utf-8')
-            eintraege = json.loads(rohe_json_daten)
+            eintraege_roh = json.loads(rohe_json_daten)
+            if isinstance(eintraege_roh, list):
+                for item in eintraege_roh:
+                    key = (item.get('value', ''), item.get('label', ''), item.get('gram', ''))
+                    if key not in gesehene_eintraege_keys:
+                        gesehene_eintraege_keys.add(key)
+                        kombinierte_eintraege.append(item)
     except Exception as e:
-        print(f"{farben.ROT}Fehler bei der API-Abfrage ({api_url}): {e}{farben.RESET}", file=sys.stderr)
-        sys.exit(1)
+        if len(lemma_begriffe) > 1:
+            if not args.stillschweigend:
+                print(f"{farben.ORANGE}Bündelabfrage fehlgeschlagen ({e}), frage Einzelbegriffe nacheinander ab …{farben.RESET}", file=sys.stderr)
+            for einzel_b in lemma_begriffe:
+                einzel_quoted = urllib.parse.quote(einzel_b.replace(' ', ''), safe='*@,')
+                einzel_url = f"https://api.woerterbuchnetz.de/dictionaries/DWB/lemmata/select/{einzel_quoted}/0/json"
+                try:
+                    req = urllib.request.Request(einzel_url, headers={'User-Agent': 'Mozilla/5.0 (Lemmaabfrage_DWB1)'})
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        daten = json.loads(resp.read().decode('utf-8'))
+                        if isinstance(daten, list):
+                            for item in daten:
+                                key = (item.get('value', ''), item.get('label', ''), item.get('gram', ''))
+                                if key not in gesehene_eintraege_keys:
+                                    gesehene_eintraege_keys.add(key)
+                                    kombinierte_eintraege.append(item)
+                except Exception as err:
+                    print(f"{farben.ROT}Fehler bei der Einzel-API-Abfrage ({einzel_url}): {err}{farben.RESET}", file=sys.stderr)
+        else:
+            print(f"{farben.ROT}Fehler bei der API-Abfrage ({api_url}): {e}{farben.RESET}", file=sys.stderr)
+            sys.exit(1)
+
+    eintraege = kombinierte_eintraege
 
     with open(json_speicher_datei, 'w', encoding='utf-8') as f:
         json.dump(eintraege, f, ensure_ascii=False, indent=2)
@@ -1653,14 +1705,19 @@ Wahlmöglichkeiten für Suchpuffer & Zeitgleichsuche:
 
         # Einleitungstext für HTML
         zusatz_html = f"; in der Liste wurden folgende Wortverbindungen bewußt entfernt, d.h. ohne „{ohne_text}“." if ohne_text else "."
-        if lemma_text.startswith('…') and lemma_text.endswith('…'):
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> zu tun haben){zusatz_html}"
-        elif lemma_text.startswith('…'):
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> gemein haben){zusatz_html}"
-        elif lemma_text.endswith('…'):
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> gemein haben){zusatz_html}"
+        if len(lemma_begriffe) == 1:
+            lb = lemma_begriffe[0].replace('*', '…')
+            if lb.startswith('…') and lb.endswith('…'):
+                bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lb}</span> zu tun haben){zusatz_html}"
+            elif lb.startswith('…'):
+                bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung <span class=\"betont\" custom-style=\"Betont\">{lb}</span> gemein haben){zusatz_html}"
+            elif lb.endswith('…'):
+                bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang <span class=\"betont\" custom-style=\"Betont\">{lb}</span> gemein haben){zusatz_html}"
+            else:
+                bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lb}</span> zu tun haben){zusatz_html}"
         else:
-            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage <span class=\"betont\" custom-style=\"Betont\">{lemma_text}</span> zu tun haben){zusatz_html}"
+            begriffe_spans = ", ".join(f'<span class="betont" custom-style="Betont">{b.replace("*", "…")}</span>' for b in lemma_begriffe)
+            bearbeitungstext_html = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit den Abfragen {begriffe_spans} zu tun haben){zusatz_html}"
 
         # HTML-Tabellenzeilen
         html_zeilen = []
@@ -1820,14 +1877,19 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
                 print(f"{farben.GRUEN}Weiterverarbeitung → WIKI{farben.RESET} ({datei_utf8_wiki})", file=sys.stderr)
 
             zusatz_wiki = f"; in der Liste wurden folgende Wortverbindungen bewußt entfernt, d.h. ohne „{ohne_text}“." if ohne_text else "."
-            if lemma_text.startswith('…') and lemma_text.endswith('…'):
-                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage ''{lemma_text}'' zu tun haben){zusatz_wiki}"
-            elif lemma_text.startswith('…'):
-                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung ''{lemma_text}'' gemein haben){zusatz_wiki}"
-            elif lemma_text.endswith('…'):
-                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang ''{lemma_text}'' gemein haben){zusatz_wiki}"
+            if len(lemma_begriffe) == 1:
+                lb = lemma_begriffe[0].replace('*', '…')
+                if lb.startswith('…') and lb.endswith('…'):
+                    bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage ''{lb}'' zu tun haben){zusatz_wiki}"
+                elif lb.startswith('…'):
+                    bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Endung ''{lb}'' gemein haben){zusatz_wiki}"
+                elif lb.endswith('…'):
+                    bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit dem Wortanfang ''{lb}'' gemein haben){zusatz_wiki}"
+                else:
+                    bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage ''{lb}'' zu tun haben){zusatz_wiki}"
             else:
-                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit der Abfrage ''{lemma_text}'' zu tun haben){zusatz_wiki}"
+                begriffe_wiki = ", ".join(f"''{b.replace('*', '…')}''" for b in lemma_begriffe)
+                bearbeitungstext_wiki = f"Liste {'leicht' if args.ohne else 'noch nicht'} überarbeitet (es können auch Wörter enthalten sein, die nichts mit den Abfragen {begriffe_wiki} zu tun haben){zusatz_wiki}"
 
             vortext_wiki_zeilen = [
                 f"{titel_text} am {untertitel_text}",

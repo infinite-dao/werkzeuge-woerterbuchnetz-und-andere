@@ -163,6 +163,7 @@ def sz_ersetzen(w):
         (r'^barfusz', 'barfuß'), (r'^Barfusz', 'Barfuß'),
         (r'^droszlicht', 'droßlicht'), (r'^Droszlicht', 'Droßlicht'),
         (r'^erlasz', 'erlaß'), (r'^Erlasz', 'Erlaß'),
+        (r'^esz', 'eß'), (r'^Esz', 'Eß'),
         (r'^fresz', 'freß'), (r'^Fresz', 'Freß'),
         (r'^fusz', 'fuß'), (r'^Fusz', 'Fuß'),
         (r'^füsz', 'füß'), (r'^Fuesz', 'Füß'),
