@@ -143,12 +143,12 @@ def sz_ersetzen(w):
     if not w:
         return ""
     ergebnis = w
-
     feste_anfaenge = [
         (r'^auszen', 'außen'), (r'^Auszen', 'Außen'),
         (r'^auszer', 'außer'), (r'^Auszer', 'Außer'),
         (r'^barfüsz', 'barfüß'), (r'^Barfüsz', 'Barfüß'),
         (r'^barfusz', 'barfuß'), (r'^Barfusz', 'Barfuß'),
+        (r'^begleisz', 'begleiß'), (r'^Begleisz', 'Begleiß'),
         (r'^droszlicht', 'droßlicht'), (r'^Droszlicht', 'Droßlicht'),
         (r'^erlasz', 'erlaß'), (r'^Erlasz', 'Erlaß'),
         (r'^esz', 'eß'), (r'^Esz', 'Eß'),
@@ -158,6 +158,7 @@ def sz_ersetzen(w):
         (r'^gäszchen', 'gäßchen'), (r'^Gäszchen', 'Gäßchen'),
         (r'^geniesz', 'genieß'), (r'^Geniesz', 'Genieß'),
         (r'^gesträusz', 'gesträuß'), (r'^Gesträusz', 'Gesträuß'),
+        (r'^gleisz', 'gleiß'), (r'^Gleisz', 'Gleiß'),
         (r'^grösz', 'größ'), (r'^Grösz', 'Größ'),
         (r'^grosz', 'groß'), (r'^Grosz', 'Groß'),
         (r'^kugelmasz', 'kugelmaß'), (r'^Kugelmasz', 'Kugelmaß'),
@@ -189,6 +190,7 @@ def sz_ersetzen(w):
         (r'^weisz', 'weiß'), (r'^Weisz', 'Weiß'),
         (r'^zwiszlich', 'zwißlich'),
     ]
+
     # Feste Anfangswörter
 
     for muster, ziel in feste_anfaenge:
@@ -204,6 +206,7 @@ def sz_ersetzen(w):
         (r'füszicht$', 'füßicht'),
         (r'genosz$', 'genoß'),
         (r'gieszel$', 'gießel'),
+        (r'nisz$', 'niß'),
         (r'prozesz$', 'prozeß'),
         (r'szchen$', 'ßchen'),
         (r'sze$', 'ße'),
