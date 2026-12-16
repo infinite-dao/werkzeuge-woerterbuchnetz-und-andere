@@ -161,8 +161,10 @@ def sz_ersetzen(w):
         (r'^gleisz', 'gleiß'), (r'^Gleisz', 'Gleiß'),
         (r'^grösz', 'größ'), (r'^Grösz', 'Größ'),
         (r'^grosz', 'groß'), (r'^Grosz', 'Groß'),
+        (r'^gusz', 'guß'), (r'^Gusz', 'Guß'),
         (r'^kugelmasz', 'kugelmaß'), (r'^Kugelmasz', 'Kugelmaß'),
         (r'^lasz', 'laß'), (r'^Lasz', 'Laß'),
+        (r'^masz', 'maß'), (r'^Masz', 'Maß'),
         (r'^mesz', 'meß'), (r'^Mesz', 'Meß'),
         (r'^misz', 'miß'), (r'^Misz', 'Miß'),
         (r'^räszlicht', 'räßlicht'), (r'^reszlicht', 'reßlicht'),
@@ -176,6 +178,7 @@ def sz_ersetzen(w):
         (r'^schosz', 'schoß'), (r'^Schosz', 'Schoß'),
         (r'^schweisz', 'schweiß'), (r'^Schweisz', 'Schweiß'),
         (r'^spasz', 'spaß'), (r'^Spasz', 'Spaß'),
+        (r'^spiesz', 'spieß'), (r'^Spiesz', 'Spieß'),
         (r'^spleisz', 'spleiß'), (r'^Spleisz', 'Spleiß'),
         (r'^spreisz', 'spreiß'), (r'^Spreisz', 'Spreiß'),
         (r'^sprosz', 'sproß'), (r'^Sprosz', 'Sproß'),
@@ -219,6 +222,8 @@ def sz_ersetzen(w):
         (r'aesz$', 'äß'),
         (r'äsz$', 'äß'),
         (r'asz$', 'aß'),
+        (r'esz$', 'eß'),
+        (r'isz$', 'iß'),
         (r'osz$', 'oß'),
         (r'ösz$', 'öß'),
         (r'oesz$', 'öß'),
@@ -232,28 +237,31 @@ def sz_ersetzen(w):
     for muster, ziel in endungen:
         ergebnis = re.sub(muster, ziel, ergebnis)
 
-    # Weitere feste Wortstämme
+    # Weitere mehr oder weniger eindeutuge Wortstämme
     stamm_ersetzungen = [
-        (r'äuszer', 'äußer'), (r'Äuszer', 'Äußer'),
-        (r'blosz', 'bloß'), (r'grosz', 'groß'),
-        (r'gröszen', 'größen'), (r'Gröszen', 'Größen'),
-        (r'gröszer', 'größer'), (r'Gröszer', 'Größer'),
-        (r'heisz', 'heiß'), (r'mäszig', 'mäßig'),
-        (r'maszen', 'maßen'), (r'müszig', 'müßig'),
-        (r'Müszig', 'Müßig'), (r'nusz', 'nuß'),
-        (r'Nusz', 'Nuß'), (r'scheisz', 'scheiß'),
-        (r'schmeisz', 'schmeiß'), (r'schliesz', 'schließ'),
-        (r'Schliesz', 'Schließ'), (r'schlusz', 'schluß'),
-        (r'Schlusz', 'Schluß'), (r'schusz', 'schuß'),
-        (r'Schusz', 'Schuß'), (r'strasz', 'straß'),
-        (r'süsz', 'süß'), (r'Süsz', 'Süß'),
+        (r'äuszer', 'äußer'),
+        (r'blosz', 'bloß'),
+        (r'grosz', 'groß'),
+            (r'gröszen', 'größen'),
+            (r'gröszer', 'größer'),
+            (r'gröszt', 'größt'),
+        (r'häszlich', 'häßlich'),
+        (r'heisz', 'heiß'),
+        (r'mäszig', 'mäßig'), (r'maszen', 'maßen'),
+        (r'müszig', 'müßig'), (r'nusz', 'nuß'),
+        (r'scheisz', 'scheiß'),
+        (r'schmeisz', 'schmeiß'),
+        (r'schliesz', 'schließ'), (r'schlusz', 'schluß'),
+        (r'schusz', 'schuß'),
+        (r'strasz', 'straß'),
+        (r'süsz', 'süß'),
+        (r'\(sz\)', '(sz)'),
         (r'vergiszmein', 'vergißmein'),
         (r'verheisz', 'verheiß'),
         (r'verlaszmich', 'verlaßmich'),
     ]
     for muster, ziel in stamm_ersetzungen:
         ergebnis = re.sub(muster, ziel, ergebnis)
-
 
     return ergebnis
 
