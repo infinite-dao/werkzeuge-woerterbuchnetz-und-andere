@@ -1223,20 +1223,26 @@ def deute_grammatik_aus_kwic(kwic_text):
     """
     if not kwic_text:
         return None
-    snippet = kwic_text[:200].lstrip('» \t\r\n')
-    for m in re.finditer(r'<(?:i|em)[^>]*>\s*([^<]+?)\s*</(?:i|em)>', snippet, re.IGNORECASE):
+    # Suche nach kursiv gesetzten Auszeichnungen nahe dem Anfang (Präfix <= 120 Zeichen nach Tag-Bereinigung)
+    # Beachte: Das schließende </i> kann weiter hinten stehen, wenn ganze Erklärungssätze kursiv sind.
+    for m in re.finditer(r'<(?:i|em)[^>]*>\s*([^<]+)', kwic_text, re.IGNORECASE):
+        praefix = kwic_text[:m.start()].strip().lstrip('» \t\r\n')
+        praefix_rein = re.sub(r'<[^>]+>', '', praefix).strip()
+        if len(praefix_rein) > 120:
+            continue
         inhalt = m.group(1).strip()
         m_gram = re.match(
-            r'^(adj\.\s*(?:und|u\.|oder|o\.|,)\s*adv\.|adv\.\s*(?:und|u\.|oder|o\.|,)\s*adj\.|adj\.\s+adv\.|adv\.\s+adj\.|adj\.\?|adv\.\?|adj\.|adv\.|[mfn]\.(?:\s*(?:und|u\.|oder|o\.)\s*[mfn]\.|\s*[mfn]\.|\?)?)'
+            r'^(adj\.\s*(?:und|u\.|oder|o\.|,)\s*adv\.|adv\.\s*(?:und|u\.|oder|o\.|,)\s*adj\.|adj\.\s+adv\.|adv\.\s+adj\.|adj\.\?|adv\.\?|adj\.|adv\.|'
+            r'[mfn]\.\s*(?:und|u\.|oder|o\.|,)\s*[mfn]\.|[mfn]\.\s+[mfn]\.|[mfn]\.\?|[mfn]\.|'
+            r'subst\.\s*pl(?:ur)?\.|subst\.|nomen|dimin?\.|diminutiv|'
+            r'v\.\s*u\.\s*subst\.\s*n\.|st\.\s*v\.|schw\.\s*v\.|swv\.|vb\.|verb\.|verbum|inf\.|v\.|'
+            r'interj\.|conj\.|konj\.|praep\.|präp\.|pron\.|part\.)'
             r'(?:[\s,;:\?]|$)',
             inhalt,
             re.IGNORECASE
         )
         if m_gram:
-            praefix = snippet[:m.start()].strip()
-            praefix_rein = re.sub(r'<[^>]+>', '', praefix).strip()
-            if len(praefix_rein) <= 120:
-                return m_gram.group(1).strip()
+            return m_gram.group(1).strip()
     return None
 
 
