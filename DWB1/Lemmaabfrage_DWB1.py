@@ -1930,7 +1930,7 @@ p.einzug-erste-zeile {{ text-indent: 1.5em; margin-top: 0; margin-bottom: 0.5em;
                     '|-\n'
                     '! Wort\n'
                     '! Textauszug (gekürzt)\n'
-                    '! style="max-width:160px"| Grammatik (Grimm) ~ Sprachkunst, Sprachlehre (s. a. Schottel 1663)\n'
+                    '! style="max-width:160px"| Grammatik Wb. ~ Sprachkundlich <small>(s.a. Schottel 1663)</small>\n'
                     '! Verknüpfungen'
                 )
             else:
