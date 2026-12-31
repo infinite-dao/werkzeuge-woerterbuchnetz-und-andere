@@ -1277,10 +1277,10 @@ def html_abkuerzungen_zu_wiki(html_text):
         id_span = f'<span id="{sec_id}"></span> ' if sec_id else ''
         wiki_header = f"=== {id_span}{sec_title} ==="
 
-        div_pos = sec.find('<div class="vierspaltig')
-        if div_pos != -1:
-            pre_html = sec[h1_m.end():div_pos]
-            div_html = sec[div_pos:]
+        div_m = re.search(r'<div[^>]*\bclass=[\"\'][^\"\']*vierspaltig[^\"\']*[\"\'][^>]*>', sec)
+        if div_m:
+            pre_html = sec[h1_m.end():div_m.start()]
+            div_html = sec[div_m.start():]
         else:
             pre_html = sec[h1_m.end():]
             div_html = ""
@@ -1304,7 +1304,21 @@ def html_abkuerzungen_zu_wiki(html_text):
                     blocks.append(f"* {clean_blk}")
                 else:
                     blocks.append(clean_blk)
-        pre_wiki = "\n\n".join(blocks)
+
+        pre_wiki_parts = []
+        for i, blk in enumerate(blocks):
+            if i == 0:
+                pre_wiki_parts.append(blk)
+            else:
+                prev_blk = blocks[i - 1]
+                if blk.startswith('* '):
+                    if prev_blk.startswith('* ') or prev_blk.endswith(':'):
+                        pre_wiki_parts.append('\n' + blk)
+                    else:
+                        pre_wiki_parts.append('\n\n' + blk)
+                else:
+                    pre_wiki_parts.append('\n\n' + blk)
+        pre_wiki = "".join(pre_wiki_parts)
 
         end_div = div_html.find('</div>')
         if end_div != -1:
